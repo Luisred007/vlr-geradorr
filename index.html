@@ -544,3 +544,121 @@ render();
 })();
 </script>
 <!-- FIM DO SISTEMA DE POSIÇÕES DOS JOGADORES -->
+
+<!-- INÍCIO DO SISTEMA DE POSIÇÕES (APENAS NA ABA TIMES E ELENCOS) -->
+<style>
+  .vlr-role-select {
+    background: #1b222a;
+    color: #b8c2cc;
+    border: 1px solid #36414d;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 6px;
+    margin-left: 6px;
+    cursor: pointer;
+    outline: none;
+    vertical-align: middle;
+  }
+  .vlr-role-select:hover, .vlr-role-select:focus {
+    border-color: #ff4655;
+    color: #ffffff;
+  }
+  body.light-mode .vlr-role-select,
+  [data-theme="light"] .vlr-role-select {
+    background: #ffffff;
+    color: #333333;
+    border-color: #cccccc;
+  }
+</style>
+
+<script>
+(function() {
+  const POSICOES = ["", "Duelista", "Iniciador", "Controlador", "Sentinela", "Flex", "IGL"];
+  const STORAGE_KEY = "vlr_roster_roles_v2";
+
+  function carregarRoles() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+    catch (e) { return {}; }
+  }
+
+  function salvarRole(chave, role) {
+    const dados = carregarRoles();
+    dados[chave] = role;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dados));
+  }
+
+  function ehTabelaDeEstatisticas(el) {
+    const tabela = el.closest("table");
+    if (!tabela) return false;
+    const cabecalho = tabela.innerText.toUpperCase();
+    // Bloqueia tabelas de kills, estatísticas e placares
+    return /\b(ACS|K\/D|KDA|ADR|HS%|FK|FD|RATING|KILLS|MORTES|ASSISTS)\b/.test(cabecalho);
+  }
+
+  function atualizarSeletoresElenco() {
+    // Limpa seletores antigos se houver
+    document.querySelectorAll(".vlr-role-select").forEach(s => {
+      if (!s.previousElementSibling || !document.body.contains(s.previousElementSibling)) {
+        s.remove();
+      }
+    });
+
+    const rolesSalvas = carregarRoles();
+    const inputs = document.querySelectorAll('input[type="text"], input:not([type])');
+
+    inputs.forEach((input, idx) => {
+      if (input.dataset.roleRosterDone) return;
+      if (input.offsetParent === null) return; // Ignora campos ocultos
+      if (ehTabelaDeEstatisticas(input)) return; // Nunca coloca na tabela de kills/stats
+
+      const textoContexto = (input.placeholder + " " + (input.id || "") + " " + (input.className || "")).toLowerCase();
+      // Ignora campos de busca, placar, nome do time ou torneio
+      if (/busca|search|placar|score|torneio|event|mapa|map|data|date|backup|code|import/.test(textoContexto)) return;
+
+      const valor = input.value.trim();
+      // Só aplica em campos que parecem nome de jogador (curtos e não numéricos)
+      if (!valor || valor.length > 22 || !isNaN(valor)) return;
+
+      // Verifica se o campo está dentro de um bloco com outros jogadores (elenco)
+      const container = input.parentElement;
+      if (!container) return;
+
+      input.dataset.roleRosterDone = "true";
+
+      const select = document.createElement("select");
+      select.className = "vlr-role-select";
+      select.title = "Escolher posição do jogador";
+
+      POSICOES.forEach((pos) => {
+        const opt = document.createElement("option");
+        opt.value = pos;
+        opt.textContent = pos === "" ? "Posição..." : pos;
+        select.appendChild(opt);
+      });
+
+      const chaveUnica = valor.toLowerCase();
+      if (rolesSalvas[chaveUnica]) {
+        select.value = rolesSalvas[chaveUnica];
+      }
+
+      select.addEventListener("change", () => {
+        const nomeAtual = input.value.trim().toLowerCase();
+        if (nomeAtual) salvarRole(nomeAtual, select.value);
+      });
+
+      input.addEventListener("input", () => {
+        const novoNome = input.value.trim().toLowerCase();
+        if (novoNome && select.value) salvarRole(novoNome, select.value);
+      });
+
+      input.insertAdjacentElement("afterend", select);
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => setTimeout(atualizarSeletoresElenco, 300));
+  const observer = new MutationObserver(() => atualizarSeletoresElenco());
+  observer.observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+<!-- FIM DO SISTEMA DE POSIÇÕES -->
