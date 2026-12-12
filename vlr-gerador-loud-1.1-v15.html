@@ -1,0 +1,444 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VLR.gg Gerador — LOUD 1.1 & FOX 1.1 (v15)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{background:#0f1923;color:#ece8e1;font-size:13px;padding-bottom:40px}
+.top{background:#1b2733;border-bottom:2px solid #ff4655;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:20}
+.logo{font-weight:900;font-size:16px;color:#fff;display:flex;align-items:center;gap:6px}
+.logo span{background:#ff4655;padding:2px 6px;border-radius:3px;font-size:12px}
+.sv{font-size:11px;background:#132a1c;color:#4ade80;border:1px solid #22c55e44;padding:3px 7px;border-radius:4px}
+.nav{display:flex;background:#16202a;border-bottom:1px solid #2b3847;overflow-x:auto}
+.tab{flex:1;padding:10px 8px;text-align:center;font-weight:700;color:#8b9bb4;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.tab.act{color:#fff;border-bottom-color:#ff4655;background:#1b2733}
+.box{max-width:960px;margin:0 auto;padding:10px}
+.card{background:#1b2733;border:1px solid #2b3847;border-radius:6px;padding:10px;margin-bottom:10px}
+.hdr{font-weight:800;font-size:13px;color:#fff;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px}
+.btn{background:#2b3847;color:#fff;border:1px solid #3e4f63;padding:6px 10px;border-radius:4px;font-size:12px;font-weight:700;cursor:pointer}
+.btn.red{background:#ff4655;border-color:#ff4655}
+.btn.grn{background:#16a34a;border-color:#16a34a}
+.btn.blu{background:#2563eb;border-color:#2563eb}
+.mcard{background:#16202a;border:1px solid #2b3847;border-radius:5px;padding:9px;margin-bottom:7px;cursor:pointer}
+.mcard.sel{border-color:#ff4655;background:#1f2c3a}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.badge{font-size:10px;font-weight:800;padding:2px 6px;border-radius:3px;text-transform:uppercase}
+.b-po{background:#f59e0b22;color:#fbbf24;border:1px solid #f59e0b55}
+.b-ag{background:#3b82f622;color:#60a5fa;border:1px solid #3b82f655}
+.b-fn{background:#22c55e22;color:#4ade80;border:1px solid #22c55e55}
+.mtabs{display:flex;gap:5px;overflow-x:auto;margin:8px 0}
+.mtab{padding:6px 10px;background:#16202a;border:1px solid #2b3847;border-radius:4px;font-weight:700;color:#8b9bb4;cursor:pointer;white-space:nowrap}
+.mtab.act{background:#ff4655;color:#fff;border-color:#ff4655}
+.tbl-wrap{overflow-x:auto;border:1px solid #2b3847;border-radius:5px;margin-top:6px}
+table{width:100%;border-collapse:collapse;min-width:620px;font-size:12px}
+th{background:#16202a;color:#8b9bb4;font-weight:700;padding:7px 5px;text-align:center;border-bottom:1px solid #2b3847}
+th:first-child,td:first-child{text-align:left;padding-left:8px;position:sticky;left:0;background:#1b2733;z-index:2}
+td{padding:6px 4px;text-align:center;border-bottom:1px solid #253240}
+input.st{width:44px;background:#0f1923;color:#fff;border:1px solid #3e4f63;border-radius:3px;padding:4px 2px;text-align:center;font-weight:700;font-size:12px}
+input.sc{width:42px;background:#0f1923;color:#fff;border:1px solid #ff4655;border-radius:4px;padding:4px;text-align:center;font-weight:900;font-size:15px}
+input.nm{background:#0f1923;color:#fff;border:1px solid #3e4f63;border-radius:3px;padding:4px 6px;font-size:12px;font-weight:700;width:110px}
+select{background:#0f1923;color:#fff;border:1px solid #3e4f63;border-radius:4px;padding:6px;font-size:12px}
+.pos{color:#4ade80;font-weight:700}.neg{color:#f87171;font-weight:700}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+textarea{width:100%;height:80px;background:#0f1923;color:#fff;border:1px solid #3e4f63;border-radius:4px;padding:6px;font-size:11px;margin-top:6px}
+</style></head><body>
+
+<div class="top">
+  <div class="logo"><span>VLR.gg</span> GERADOR v15</div>
+  <div style="display:flex;gap:6px;align-items:center">
+    <span id="svStatus" class="sv">💾 Salvo</span>
+    <button class="btn" onclick="openBackup()">📤/📥 Código</button>
+  </div>
+</div>
+
+<div class="nav">
+  <div class="tab act" id="t_matches" onclick="setTab('matches')">⚔️ Partidas</div>
+  <div class="tab" id="t_geral" onclick="setTab('geral')">📊 Geral (Kills)</div>
+  <div class="tab" id="t_teams" onclick="setTab('teams')">🌎 Times & Elencos</div>
+  <div class="tab" id="t_events" onclick="setTab('events')">🏆 Campeonatos</div>
+</div>
+
+<div class="box" id="app"></div>
+
+<script>
+const KEY = 'vlr_gerador_v15_data';
+const DEF = {"teams":{"FOX":{"tag":"FOX","name":"FOX E-SPORTS 1.1","color":"#ff6a00","fox":1,"roles":["Duelista","Sentinela Flex","Iniciador","Controlador IGL","Iniciador Flex"],"players":["Sato","Aspec","TRENT","KiNgg","Riskz"]},"LOUD":{"tag":"LOUD","name":"LOUD 1.1","color":"#11ff00","roles":["Duelista","Iniciador","Controlador","Sentinela","Flex"],"players":["Tkzin","K0smic","Basic","Cortezia","JuanZx"]},"SEN":{"tag":"SEN","name":"Sentinels","color":"#ce0037","players":["johnqt","brawk","keiko","OXY","canezerra"]},"100T":{"tag":"100T","name":"100 Thieves","color":"#ea3323","players":["Asuna","bang","Cryo","Timotino","vora"]},"SRB":{"tag":"SRB","name":"Shopify Rebellion Black","color":"#00c2ff","players":["bdog","moose","paincakes","v1c","zander"]},"ZETA":{"tag":"ZETA","name":"ZETA DIVISION","color":"#c8ff00","players":["Absol","eKo","KEN","SyouTa","yatsuka"]},"ENY":{"tag":"ENY","name":"ENVY","color":"#5865f2","players":["yay","Marved","FNS","crashies","Victor"]},"NRG":{"tag":"NRG","name":"NRG","color":"#ffffff","players":["mada","s0m","Ethan","skuba","Verno"]},"MIBR":{"tag":"MIBR","name":"MIBR","color":"#0057ff","players":["aspas","zekken","Less","artzin","nzr"]},"FUR":{"tag":"FUR","name":"FURIA","color":"#ffffff","players":["mwzera","havoc","khalil","heat","raafa"]},"KRU":{"tag":"KRU","name":"KR\u00dc Esports","color":"#ff1684","players":["saadhak","keznit","Mazino","Melser","Shyy"]},"LEV":{"tag":"LEV","name":"Leviat\u00e1n","color":"#00a8e8","players":["tex","C0M","nataNk","Demon1","spikeziN"]},"C9":{"tag":"C9","name":"Cloud9","color":"#00aeef","players":["Xeppaa","Zellsis","v1c","penny","moose"]},"EG":{"tag":"EG","name":"Evil Geniuses","color":"#1e3a8a","players":["dgzin","NaturE","Derrek","supamen","icy"]},"FNC":{"tag":"FNC","name":"Fnatic","color":"#ff5900","players":["valyn","Cloud","kaajak","marteen","Minny"]},"T1":{"tag":"T1","name":"T1","color":"#e2012d","players":["iZu","BuZz","stax","Meteor","Sylvan"]},"YFP":{"tag":"YFP","name":"YFP Gaming","color":"#f59e0b","players":["jakee","stellar","penny","fiziq","bones"]}},"matches":[{"id":"m_po_loud_eny","stage":"Playoffs","format":"MD1","teamA":"LOUD","teamB":"ENY","status":"Agendado","maps":[{"name":"Haven","sA":0,"sB":0,"a":[[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0]],"b":[[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0]]}]},{"id":"m_loud_sen","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"SEN","status":"Finalizado","maps":[{"name":"Abyss","sA":12,"sB":14,"a":[[1.18,248,23,19,4,73,162,29,5,3],[0.96,192,17,19,9,77,126,24,2,2],[0.92,184,16,18,11,73,118,22,1,3],[1.05,212,19,17,5,77,138,28,3,2],[0.88,175,15,20,7,69,114,21,2,3]],"b":[[1.08,218,20,18,8,77,142,26,2,2],[0.95,188,17,18,10,73,122,23,1,3],[1.22,256,24,18,5,77,168,31,5,3],[1.14,234,21,17,4,81,152,30,4,3],[0.86,168,15,19,6,69,110,20,1,3]]},{"name":"Haven","sA":19,"sB":17,"a":[[1.24,264,33,26,6,75,172,31,7,5],[1.06,214,26,25,14,78,139,26,3,3],[0.98,196,24,24,16,75,127,24,2,3],[1.12,228,28,24,8,78,148,29,4,3],[0.94,188,22,27,11,72,122,22,2,4]],"b":[[1.02,206,25,27,12,75,134,25,3,3],[0.96,192,23,26,15,75,125,22,2,4],[1.18,248,31,26,7,78,161,30,6,5],[1.15,241,30,27,6,75,157,29,5,4],[0.89,176,21,27,9,69,114,21,2,2]]},{"name":"Ascent","sA":13,"sB":15,"a":[[1.12,236,23,21,5,71,153,28,5,4],[0.94,186,18,20,10,75,121,23,2,3],[0.91,179,17,20,12,71,116,21,1,3],[1.08,219,21,19,6,75,142,27,3,2],[0.85,168,16,21,8,68,109,20,2,3]],"b":[[1.1,224,22,19,9,79,146,26,2,2],[0.98,194,19,19,11,75,126,24,2,3],[1.25,262,26,19,5,79,170,32,6,3],[1.16,238,23,18,4,79,155,29,4,3],[0.88,172,16,20,7,71,112,21,1,2]]}]},{"id":"m_loud_100t","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"100T","status":"Finalizado","maps":[{"name":"Split","sA":13,"sB":10,"a":[[1.28,268,22,15,4,78,174,30,5,2],[1.15,232,19,14,11,83,151,27,2,2],[1.04,206,17,14,12,78,134,24,1,1],[1.18,242,20,14,5,83,157,30,3,1],[0.98,192,15,16,8,74,125,23,2,3]],"b":[[1.06,218,18,19,5,70,142,25,4,3],[0.88,176,14,18,9,65,114,21,1,2],[1.02,208,17,18,4,70,135,28,3,3],[0.84,168,13,19,6,65,109,20,1,3],[0.79,156,11,19,7,61,101,19,1,2]]},{"name":"Lotus","sA":13,"sB":9,"a":[[1.32,276,22,14,5,82,179,32,6,2],[1.19,241,19,13,12,86,157,28,2,1],[1.06,210,17,13,13,82,137,25,1,2],[1.21,248,20,13,6,82,161,31,3,1],[1.01,198,15,15,9,77,129,24,2,2]],"b":[[1.04,212,17,18,4,68,138,24,3,3],[0.86,172,13,18,8,64,112,20,1,3],[0.99,202,16,19,4,68,131,27,2,3],[0.82,164,12,19,5,64,107,19,1,3],[0.76,150,10,19,6,59,98,18,1,2]]}]},{"id":"m_loud_srb","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"SRB","status":"Finalizado","maps":[{"name":"Bind","sA":9,"sB":13,"a":[[1.04,216,17,18,3,68,140,26,4,3],[0.89,180,14,17,8,68,117,22,1,2],[0.84,168,13,17,9,64,109,20,1,3],[0.96,196,15,16,4,73,127,25,2,2],[0.78,154,12,18,6,59,100,19,1,3]],"b":[[1.26,262,21,14,4,82,170,30,5,2],[1.08,218,17,14,9,77,142,25,2,2],[1.02,204,16,14,10,77,133,24,1,2],[1.18,242,19,13,5,82,157,29,3,1],[0.95,188,13,16,7,73,122,22,2,2]]},{"name":"Haven","sA":14,"sB":12,"a":[[1.24,258,24,18,5,77,168,30,5,3],[1.08,218,20,17,12,81,142,26,2,2],[1.01,202,18,17,13,77,131,23,1,2],[1.16,238,22,16,6,81,155,29,4,2],[0.94,186,17,19,8,73,121,22,2,3]],"b":[[1.12,228,21,20,4,73,148,27,4,3],[0.96,192,17,20,10,69,125,23,2,3],[0.92,184,16,20,11,69,120,22,1,2],[1.06,214,19,19,5,73,139,26,3,2],[0.84,166,14,22,7,65,108,20,2,2]]},{"name":"Ascent","sA":13,"sB":6,"a":[[1.42,294,21,11,4,84,191,34,5,1],[1.24,248,17,10,11,89,161,29,2,1],[1.14,224,15,10,12,84,146,26,1,1],[1.28,258,18,10,5,84,168,32,3,1],[1.08,210,14,12,8,79,137,25,2,2]],"b":[[0.92,188,13,17,3,58,122,22,3,3],[0.78,156,10,17,6,53,101,19,1,2],[0.74,148,10,17,7,53,96,18,1,3],[0.84,170,11,17,4,58,111,21,1,3],[0.68,136,9,17,5,47,88,17,0,2]]}]},{"id":"m_loud_zeta","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"ZETA","status":"Finalizado","maps":[{"name":"Abyss","sA":13,"sB":8,"a":[[1.36,282,21,13,4,81,183,33,5,2],[1.18,236,18,12,11,86,153,28,2,1],[1.08,214,16,12,12,81,139,25,1,2],[1.22,246,19,12,5,81,160,31,3,1],[1.02,202,15,14,8,76,131,24,2,2]],"b":[[0.98,202,15,18,3,67,131,24,3,3],[0.84,170,12,18,7,62,111,20,1,2],[0.8,162,12,18,8,62,105,19,1,3],[0.9,184,13,17,4,67,120,22,2,3],[0.74,148,11,18,6,57,96,18,1,2]]},{"name":"Split","sA":13,"sB":7,"a":[[1.4,290,21,12,5,85,189,34,6,2],[1.2,242,17,11,11,85,157,29,2,1],[1.1,218,16,11,12,80,142,26,1,1],[1.26,254,18,11,6,85,165,31,3,1],[1.04,206,15,13,8,80,134,24,2,2]],"b":[[0.94,194,14,17,3,65,126,23,3,3],[0.8,162,11,17,6,60,105,19,1,2],[0.76,154,11,18,7,55,100,18,1,3],[0.86,176,12,17,4,60,114,21,1,3],[0.7,142,10,18,5,55,92,17,1,3]]}]}]};
+let S = JSON.parse(localStorage.getItem(KEY) || 'null') || JSON.parse(JSON.stringify(DEF));
+let curTab = 'matches', selMatch = S.matches[0].id, selMap = 'all', filterTeam = 'ALL', filterStage = 'ALL';
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(S));
+  const el = document.getElementById('svStatus');
+  if(el) { el.textContent = '💾 Salvando...'; setTimeout(()=> el.textContent = '💾 Salvo automático', 400); }
+}
+
+function foxLogo() {
+  return `<svg width="20" height="20" viewBox="0 0 64 64" style="vertical-align:middle"><polygon points="10,8 24,22 14,34" fill="#ea580c"/><polygon points="54,8 40,22 50,34" fill="#c2410c"/><polygon points="14,34 32,20 50,34 32,58" fill="#f97316"/><polygon points="14,34 32,42 32,58" fill="#fb923c"/><polygon points="50,34 32,42 32,58" fill="#ea580c"/><polygon points="24,46 32,42 40,46 32,58" fill="#fff7ed"/><polygon points="29,52 35,52 32,57" fill="#1e293b"/></svg>`;
+}
+
+function teamBadge(id) {
+  const t = S.teams[id] || {tag:id, color:'#94a3b8'};
+  return t.fox ? `${foxLogo()} <b style="color:${t.color}">${t.tag}</b>` : `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${t.color};margin-right:4px"></span><b>${t.tag}</b>`;
+}
+
+function setTab(t) {
+  curTab = t;
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('act'));
+  document.getElementById('t_'+t).classList.add('act');
+  render();
+}
+
+function getSeriesScore(m) {
+  let wA = 0, wB = 0;
+  m.maps.forEach(mp => {
+    if(mp.sA > mp.sB) wA++;
+    else if(mp.sB > mp.sA) wB++;
+  });
+  return {wA, wB};
+}
+
+function calcAllMaps(m) {
+  const res = {a:[], b:[]};
+  for(let i=0;i<5;i++) {
+    ['a','b'].forEach(side => {
+      let r=0,acs=0,k=0,d=0,a=0,kast=0,adr=0,hs=0,fk=0,fd=0,cnt=0;
+      m.maps.forEach(mp => {
+        const st = mp[side][i];
+        if(st && (st[2]>0 || st[3]>0 || mp.sA>0 || mp.sB>0)) {
+          r+=+st[0]; acs+=+st[1]; k+=+st[2]; d+=+st[3]; a+=+st[4];
+          kast+=+st[5]; adr+=+st[6]; hs+=+st[7]; fk+=+st[8]; fd+=+st[9]; cnt++;
+        }
+      });
+      res[side].push(cnt ? [
+        (r/cnt).toFixed(2), Math.round(acs/cnt), k, d, a,
+        Math.round(kast/cnt), Math.round(adr/cnt), Math.round(hs/cnt), fk, fd
+      ] : ['0.00',0,0,0,0,0,0,0,0,0]);
+    });
+  }
+  return res;
+}
+
+function renderMatches() {
+  const list = S.matches.filter(m => filterStage==='ALL' || m.stage===filterStage);
+  let h = `<div class="card">
+    <div class="hdr">
+      <span>🏆 Red Bull Home Ground 2026</span>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <select onchange="filterStage=this.value;render()">
+          <option value="ALL" ${filterStage==='ALL'?'selected':''}>Todas Fases</option>
+          <option value="Playoffs" ${filterStage==='Playoffs'?'selected':''}>Playoffs</option>
+          <option value="Fase de Grupos" ${filterStage==='Fase de Grupos'?'selected':''}>Fase de Grupos</option>
+        </select>
+        <button class="btn red" onclick="openNewMatch()">➕ Nova Partida</button>
+      </div>
+    </div>`;
+
+  list.forEach(m => {
+    const sc = getSeriesScore(m);
+    const active = m.id === selMatch ? 'sel' : '';
+    const stBadge = m.stage==='Playoffs' ? `<span class="badge b-po">Playoffs • ${m.format}</span>` : `<span class="badge">${m.stage} • ${m.format}</span>`;
+    const statusBadge = m.status==='Finalizado' ? `<span class="badge b-fn">Finalizado</span>` : `<span class="badge b-ag">Agendado</span>`;
+    h += `<div class="mcard ${active}" onclick="selMatch='${m.id}';selMap='all';render()">
+      <div class="mrow">
+        <div>${stBadge} ${statusBadge}</div>
+        <div style="font-size:15px;font-weight:900">${teamBadge(m.teamA)} &nbsp; ${sc.wA} : ${sc.wB} &nbsp; ${teamBadge(m.teamB)}</div>
+      </div>
+    </div>`;
+  });
+  h += `</div>`;
+
+  const m = S.matches.find(x => x.id === selMatch) || S.matches[0];
+  if(m) {
+    const tA = S.teams[m.teamA], tB = S.teams[m.teamB];
+    const sc = getSeriesScore(m);
+    h += `<div class="card">
+      <div class="hdr">
+        <div>${teamBadge(m.teamA)} <span style="font-size:16px;margin:0 6px">${sc.wA} - ${sc.wB}</span> ${teamBadge(m.teamB)} <span class="badge b-po">${m.stage} (${m.format})</span></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn blu" onclick="simMatch('${m.id}','rnd')">🎲 Simular</button>
+          <button class="btn grn" onclick="simMatch('${m.id}','A')">Vitória ${tA.tag}</button>
+          <button class="btn" onclick="simMatch('${m.id}','B')">Vitória ${tB.tag}</button>
+          <button class="btn" onclick="addMap('${m.id}')">➕ Mapa</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <span style="color:#8b9bb4">Status:</span>
+        <select onchange="mStatus('${m.id}',this.value)">
+          <option value="Agendado" ${m.status==='Agendado'?'selected':''}>Agendado (Não Iniciado)</option>
+          <option value="Finalizado" ${m.status==='Finalizado'?'selected':''}>Finalizado</option>
+        </select>
+        <span style="color:#8b9bb4">Formato:</span>
+        <select onchange="mFormat('${m.id}',this.value)">
+          <option value="MD1" ${m.format==='MD1'?'selected':''}>MD1</option>
+          <option value="MD3" ${m.format==='MD3'?'selected':''}>MD3</option>
+          <option value="MD5" ${m.format==='MD5'?'selected':''}>MD5</option>
+        </select>
+      </div>
+      <div class="mtabs">
+        <div class="mtab ${selMap==='all'?'act':''}" onclick="selMap='all';render()">📊 All Maps (Geral da Série)</div>`;
+    m.maps.forEach((mp, idx) => {
+      h += `<div class="mtab ${selMap===idx?'act':''}" onclick="selMap=${idx};render()">Mapa ${idx+1}: ${mp.name} (${mp.sA}-${mp.sB})</div>`;
+    });
+    h += `</div>`;
+
+    if(selMap === 'all') {
+      const all = calcAllMaps(m);
+      h += `<p style="font-size:11px;color:#8b9bb4;margin-bottom:4px">Soma automática de todos os mapas desta série (edite nos mapas individuais para atualizar aqui):</p>`;
+      h += renderScoreTable(tA, all.a, false, null, 'a');
+      h += renderScoreTable(tB, all.b, false, null, 'b');
+    } else {
+      const mp = m.maps[selMap];
+      h += `<div style="display:flex;justify-content:space-between;align-items:center;background:#16202a;padding:8px;border-radius:5px;margin-bottom:6px;flex-wrap:wrap;gap:6px">
+        <div>Mapa: <input class="nm" value="${mp.name}" oninput="updMapName('${m.id}',${selMap},this.value)"></div>
+        <div style="font-weight:900">
+          ${tA.tag} <input class="sc" type="number" value="${mp.sA}" oninput="updScore('${m.id}',${selMap},'sA',this.value)">
+          &nbsp;:&nbsp;
+          <input class="sc" type="number" value="${mp.sB}" oninput="updScore('${m.id}',${selMap},'sB',this.value)"> ${tB.tag}
+        </div>
+        ${m.maps.length>1 ? `<button class="btn red" onclick="delMap('${m.id}',${selMap})">🗑️</button>` : ''}
+      </div>`;
+      h += renderScoreTable(tA, mp.a, true, m.id, 'a');
+      h += renderScoreTable(tB, mp.b, true, m.id, 'b');
+    }
+    h += `</div>`;
+  }
+  return h;
+}
+
+function renderScoreTable(team, rows, editable, mid, side) {
+  let h = `<div style="margin-top:8px;font-weight:800;color:${team.color}">${team.name}</div>
+  <div class="tbl-wrap"><table>
+    <tr><th>Jogador</th><th>R2.0</th><th>ACS</th><th>K</th><th>D</th><th>A</th><th>+/-</th><th>KAST%</th><th>ADR</th><th>HS%</th><th>FK</th><th>FD</th></tr>`;
+  team.players.forEach((p, pi) => {
+    const st = rows[pi] || [0,0,0,0,0,0,0,0,0,0];
+    const diff = (+st[2]) - (+st[3]);
+    const dCls = diff > 0 ? 'pos' : (diff < 0 ? 'neg' : '');
+    const dTxt = diff > 0 ? '+'+diff : diff;
+    const role = team.roles ? `<div style="font-size:10px;color:#8b9bb4">${team.roles[pi]||''}</div>` : '';
+    if(!editable) {
+      h += `<tr><td><b>${p}</b>${role}</td><td><b>${st[0]}</b></td><td>${st[1]}</td><td><b>${st[2]}</b></td><td>${st[3]}</td><td>${st[4]}</td><td class="${dCls}">${dTxt}</td><td>${st[5]}%</td><td>${st[6]}</td><td>${st[7]}%</td><td>${st[8]}</td><td>${st[9]}</td></tr>`;
+    } else {
+      const inp = (ci, step='1') => `<input class="st" type="number" step="${step}" value="${st[ci]}" oninput="updStat('${mid}',${selMap},'${side}',${pi},${ci},this.value)">`;
+      h += `<tr><td><b>${p}</b>${role}</td><td>${inp(0,'0.01')}</td><td>${inp(1)}</td><td>${inp(2)}</td><td>${inp(3)}</td><td>${inp(4)}</td><td class="${dCls}">${dTxt}</td><td>${inp(5)}</td><td>${inp(6)}</td><td>${inp(7)}</td><td>${inp(8)}</td><td>${inp(9)}</td></tr>`;
+    }
+  });
+  h += `</table></div>`;
+  return h;
+}
+
+function updStat(mid, mIdx, side, pi, ci, val) {
+  const m = S.matches.find(x=>x.id===mid);
+  m.maps[mIdx][side][pi][ci] = parseFloat(val) || 0;
+  save();
+}
+function updScore(mid, mIdx, k, val) {
+  const m = S.matches.find(x=>x.id===mid);
+  m.maps[mIdx][k] = parseInt(val) || 0;
+  save();
+}
+function updMapName(mid, mIdx, val) {
+  const m = S.matches.find(x=>x.id===mid);
+  m.maps[mIdx].name = val;
+  save();
+}
+function mStatus(mid, val) { S.matches.find(x=>x.id===mid).status = val; save(); render(); }
+function mFormat(mid, val) { S.matches.find(x=>x.id===mid).format = val; save(); render(); }
+function addMap(mid) {
+  const m = S.matches.find(x=>x.id===mid);
+  const z = () => [0,0,0,0,0,0,0,0,0,0];
+  m.maps.push({name:'Bind',sA:0,sB:0,a:[z(),z(),z(),z(),z()],b:[z(),z(),z(),z(),z()]});
+  selMap = m.maps.length - 1;
+  save(); render();
+}
+function delMap(mid, idx) {
+  const m = S.matches.find(x=>x.id===mid);
+  m.maps.splice(idx, 1);
+  selMap = 'all';
+  save(); render();
+}
+
+function simMatch(mid, mode) {
+  const m = S.matches.find(x=>x.id===mid);
+  const need = m.format==='MD1' ? 1 : (m.format==='MD5' ? 3 : 2);
+  const maxMaps = m.format==='MD1' ? 1 : (m.format==='MD5' ? 5 : 3);
+  const pool = ['Haven','Ascent','Split','Lotus','Bind','Abyss','Pearl'];
+  m.maps = [];
+  let wA=0, wB=0;
+  for(let i=0; i<maxMaps && wA<need && wB<need; i++) {
+    const winA = mode==='A' ? true : (mode==='B' ? false : Math.random()>0.5);
+    if(winA) wA++; else wB++;
+    const sW = 13, sL = Math.floor(Math.random()*11)+2;
+    const sA = winA ? sW : sL, sB = winA ? sL : sW;
+    const genSide = (won) => [0,1,2,3,4].map(pi => {
+      const base = won ? 1.15 : 0.88;
+      const mult = pi===0 ? 1.15 : (pi===3 ? 1.05 : 0.95);
+      const r = +(base*mult + (Math.random()*0.24 - 0.12)).toFixed(2);
+      const k = Math.max(6, Math.round(r * (sA+sB) * 0.72));
+      const d = Math.max(6, Math.round((won?0.72:0.88) * (sA+sB)));
+      const a = Math.floor(Math.random()*10)+3;
+      const acs = Math.round(r * 205);
+      const kast = Math.min(95, Math.max(52, Math.round(r * 68)));
+      const adr = Math.round(acs * 0.65);
+      const hs = Math.floor(Math.random()*16)+18;
+      const fk = pi===0 ? Math.floor(Math.random()*4)+3 : Math.floor(Math.random()*3)+1;
+      const fd = Math.floor(Math.random()*3)+1;
+      return [r, acs, k, d, a, kast, adr, hs, fk, fd];
+    });
+    m.maps.push({name: pool[i % pool.length], sA, sB, a: genSide(winA), b: genSide(!winA)});
+  }
+  m.status = 'Finalizado';
+  selMap = 'all';
+  save(); render();
+}
+
+function renderGeral() {
+  const agg = {};
+  S.matches.forEach(m => {
+    m.maps.forEach(mp => {
+      if(mp.sA===0 && mp.sB===0) return;
+      [['a', m.teamA], ['b', m.teamB]].forEach(([side, tid]) => {
+        const tm = S.teams[tid];
+        if(!tm) return;
+        tm.players.forEach((p, pi) => {
+          const st = mp[side][pi];
+          if(!st) return;
+          const key = tid+'_'+p;
+          if(!agg[key]) agg[key] = {p, tid, maps:0, r:0, acs:0, k:0, d:0, a:0, kast:0, adr:0, fk:0, fd:0};
+          agg[key].maps++; agg[key].r+=+st[0]; agg[key].acs+=+st[1];
+          agg[key].k+=+st[2]; agg[key].d+=+st[3]; agg[key].a+=+st[4];
+          agg[key].kast+=+st[5]; agg[key].adr+=+st[6]; agg[key].fk+=+st[8]; agg[key].fd+=+st[9];
+        });
+      });
+    });
+  });
+
+  let list = Object.values(agg).filter(x => filterTeam==='ALL' || x.tid===filterTeam);
+  list.sort((x,y) => y.k - x.k);
+
+  let opts = `<option value="ALL">Todos os Times</option>`;
+  Object.keys(S.teams).forEach(k => opts += `<option value="${k}" ${filterTeam===k?'selected':''}>${S.teams[k].name}</option>`);
+
+  let h = `<div class="card">
+    <div class="hdr">
+      <span>📊 Estatísticas Gerais do Campeonato (Ordenado por Kills)</span>
+      <select onchange="filterTeam=this.value;render()">${opts}</select>
+    </div>
+    <div class="tbl-wrap"><table>
+      <tr><th>#</th><th>Jogador</th><th>Time</th><th>Mapas</th><th>Kills</th><th>Deaths</th><th>Assists</th><th>+/-</th><th>K/D</th><th>R2.0</th><th>ACS</th><th>KAST</th><th>ADR</th><th>FK</th><th>FD</th></tr>`;
+  list.forEach((x, idx) => {
+    const diff = x.k - x.d;
+    const kd = x.d ? (x.k/x.d).toFixed(2) : x.k.toFixed(2);
+    h += `<tr>
+      <td>${idx+1}</td>
+      <td><b>${x.p}</b></td>
+      <td>${teamBadge(x.tid)}</td>
+      <td>${x.maps}</td>
+      <td style="color:#fbbf24;font-weight:900">${x.k}</td>
+      <td>${x.d}</td>
+      <td>${x.a}</td>
+      <td class="${diff>=0?'pos':'neg'}">${diff>0?'+'+diff:diff}</td>
+      <td><b>${kd}</b></td>
+      <td>${(x.r/x.maps).toFixed(2)}</td>
+      <td>${Math.round(x.acs/x.maps)}</td>
+      <td>${Math.round(x.kast/x.maps)}%</td>
+      <td>${Math.round(x.adr/x.maps)}</td>
+      <td>${x.fk}</td>
+      <td>${x.fd}</td>
+    </tr>`;
+  });
+  if(!list.length) h += `<tr><td colspan="15" style="text-align:center;padding:15px;color:#8b9bb4">Nenhuma partida finalizada ainda.</td></tr>`;
+  h += `</table></div></div>`;
+  return h;
+}
+
+function renderTeams() {
+  let h = `<div class="card"><div class="hdr"><span>🌎 VCT Americas & Convidados (Clique no nome para editar)</span></div><div class="grid2">`;
+  Object.keys(S.teams).forEach(k => {
+    const t = S.teams[k];
+    h += `<div style="background:#16202a;border:1px solid #2b3847;border-radius:5px;padding:8px">
+      <div style="margin-bottom:6px;font-size:14px">${teamBadge(k)} — <span style="color:#cbd5e1">${t.name}</span></div>`;
+    t.players.forEach((p, pi) => {
+      const rl = t.roles ? `<span style="font-size:10px;color:#8b9bb4;width:95px;display:inline-block">${t.roles[pi]||''}</span>` : '';
+      h += `<div style="margin-bottom:4px">${rl}<input class="nm" value="${p}" oninput="S.teams['${k}'].players[${pi}]=this.value;save()"></div>`;
+    });
+    h += `</div>`;
+  });
+  h += `</div></div>`;
+  return h;
+}
+
+function renderEvents() {
+  const evs = [
+    ['Red Bull Home Ground 2026', 'Em Andamento (Grupos + Playoffs)', 'b-po'],
+    ['VCT 2026: Americas Kickoff', 'Não Iniciado', 'b-ag'],
+    ['VCT 2026: Masters Santiago', 'Não Iniciado', 'b-ag'],
+    ['VCT 2026: Americas Stage 1', 'Não Iniciado', 'b-ag'],
+    ['VCT 2026: Masters London', 'Não Iniciado', 'b-ag'],
+    ['VCT 2026: Americas Stage 2', 'Não Iniciado', 'b-ag'],
+    ['VALORANT Champions 2026', 'Não Iniciado', 'b-ag']
+  ];
+  let h = `<div class="card"><div class="hdr"><span>🏆 Calendário Oficial VALORANT 2026</span></div>`;
+  evs.forEach(e => {
+    h += `<div class="mcard"><div class="mrow"><b>${e[0]}</b><span class="badge ${e[2]}">${e[1]}</span></div></div>`;
+  });
+  h += `</div>`;
+  return h;
+}
+
+function openNewMatch() {
+  const keys = Object.keys(S.teams);
+  const opts = keys.map(k => `<option value="${k}">${S.teams[k].name}</option>`).join('');
+  document.getElementById('app').innerHTML = `<div class="card">
+    <div class="hdr"><span>➕ Criar Nova Partida</span><button class="btn" onclick="render()">Voltar</button></div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <label>Time A: <select id="nA">${opts}</select></label>
+      <label>Time B: <select id="nB">${opts}</select></label>
+      <label>Fase: <select id="nSt"><option value="Playoffs">Playoffs</option><option value="Fase de Grupos">Fase de Grupos</option></select></label>
+      <label>Formato: <select id="nFm"><option value="MD1">MD1</option><option value="MD3" selected>MD3</option></select></label>
+      <button class="btn red" onclick="createMatch()">Criar Partida Zerada</button>
+    </div>
+  </div>`;
+}
+
+function createMatch() {
+  const a = document.getElementById('nA').value, b = document.getElementById('nB').value;
+  const st = document.getElementById('nSt').value, fm = document.getElementById('nFm').value;
+  const z = () => [0,0,0,0,0,0,0,0,0,0];
+  const cnt = fm==='MD1' ? 1 : 3;
+  const maps = Array.from({length:cnt}, (_,i) => ({name:['Haven','Ascent','Split'][i],sA:0,sB:0,a:[z(),z(),z(),z(),z()],b:[z(),z(),z(),z(),z()]}));
+  const id = 'm_'+Date.now();
+  S.matches.unshift({id, stage:st, format:fm, teamA:a, teamB:b, status:'Agendado', maps});
+  selMatch = id; selMap = 'all'; save(); render();
+}
+
+function openBackup() {
+  const code = 'VLR15:' + btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+  document.getElementById('app').innerHTML = `<div class="card">
+    <div class="hdr"><span>📤 Exportar / 📥 Importar Backup</span><button class="btn" onclick="render()">Voltar</button></div>
+    <p style="font-size:11px;color:#8b9bb4">Copie o código abaixo para salvar suas edições no WhatsApp ou cole um código salvo:</p>
+    <textarea id="bkBox">${code}</textarea>
+    <div style="display:flex;gap:6px;margin-top:8px">
+      <button class="btn grn" onclick="navigator.clipboard.writeText(document.getElementById('bkBox').value);alert('Código copiado!')">📋 Copiar</button>
+      <button class="btn blu" onclick="loadBackup()">📥 Carregar Código</button>
+      <button class="btn red" onclick="if(confirm('Resetar para o padrão v15?')){localStorage.removeItem(KEY);location.reload();}">🔄 Resetar</button>
+    </div>
+  </div>`;
+}
+
+function loadBackup() {
+  try {
+    let raw = document.getElementById('bkBox').value.trim();
+    if(raw.startsWith('VLR15:')) raw = raw.slice(6);
+    S = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    save(); alert('Dados carregados!'); render();
+  } catch(e) { alert('Código inválido.'); }
+}
+
+function render() {
+  const el = document.getElementById('app');
+  if(curTab==='matches') el.innerHTML = renderMatches();
+  else if(curTab==='geral') el.innerHTML = renderGeral();
+  else if(curTab==='teams') el.innerHTML = renderTeams();
+  else if(curTab==='events') el.innerHTML = renderEvents();
+}
+render();
+</script></body></html>
