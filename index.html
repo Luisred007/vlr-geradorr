@@ -979,3 +979,299 @@ render();
     modal.classList.add("open");
   });
   document.getElementById("vlr-close-orgs-btn").addEventListener("click", () => {
+
+  <!-- INÍCIO DO SISTEMA MULTI-CARREIRA COMPLETO (TIMES, CONTRATOS, PATROCÍNIOS, NAMING RIGHTS E PREMIAÇÕES) -->
+<style>
+  #vlr-career-bar {
+    background: #16202a;
+    border-bottom: 2px solid #ff4655;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    font-family: inherit;
+    color: #ece8e1;
+  }
+  .vlr-c-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .vlr-c-badge {
+    background: #ff4655;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 8px;
+    border-radius: 3px;
+    text-transform: uppercase;
+  }
+  .vlr-c-select, .vlr-c-input {
+    background: #0f1923;
+    color: #fff;
+    border: 1px solid #36414d;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+    outline: none;
+  }
+  .vlr-c-select:focus, .vlr-c-input:focus {
+    border-color: #ff4655;
+  }
+  .vlr-c-btn {
+    background: #253341;
+    color: #fff;
+    border: 1px solid #3c4d5e;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .vlr-c-btn:hover { background: #324456; }
+  .vlr-c-btn.primary { background: #ff4655; border-color: #ff4655; }
+  .vlr-c-btn.primary:hover { background: #e03a48; }
+  .vlr-c-btn.success { background: #15803d; border-color: #16a34a; }
+  .vlr-c-btn.danger { background: #4a1c22; border-color: #822b36; color: #ff9aa2; }
+
+  /* Modais */
+  .vlr-overlay-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 14, 20, 0.9);
+    z-index: 99999;
+    overflow-y: auto;
+    padding: 14px;
+  }
+  .vlr-overlay-modal.open { display: block; }
+  .vlr-modal-box {
+    max-width: 860px;
+    margin: 10px auto 40px;
+    background: #1b2733;
+    border: 1px solid #36414d;
+    border-radius: 8px;
+    padding: 16px;
+    color: #ece8e1;
+  }
+  .vlr-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #2e3d4d;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  /* Grade de escolha de time na Nova Carreira */
+  .vlr-team-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .vlr-team-pick {
+    background: #131c24;
+    border: 2px solid #2b3947;
+    border-radius: 6px;
+    padding: 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .vlr-team-pick:hover, .vlr-team-pick.selected {
+    border-color: #ff4655;
+    background: #1e2c3a;
+  }
+  .vlr-team-tag {
+    display: inline-block;
+    font-weight: 900;
+    font-size: 14px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+    color: #000;
+  }
+
+  /* Abas internas do Painel do Clube */
+  .vlr-subtabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid #2e3d4d;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .vlr-subtab-btn {
+    background: #131c24;
+    color: #9fb0c2;
+    border: 1px solid #2b3947;
+    border-radius: 4px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .vlr-subtab-btn.active {
+    background: #ff4655;
+    color: #fff;
+    border-color: #ff4655;
+  }
+
+  .vlr-org-card {
+    background: #131c24;
+    border: 1px solid #2b3947;
+    border-radius: 6px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .vlr-player-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr 1fr 0.9fr auto;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  @media (max-width: 720px) {
+    .vlr-player-row {
+      grid-template-columns: 1fr 1fr;
+      background: #18232e;
+      padding: 8px;
+      border-radius: 5px;
+    }
+  }
+  .vlr-summary-pill {
+    font-size: 11px;
+    background: #1f2e3d;
+    color: #9fb0c2;
+    padding: 4px 8px;
+    border-radius: 4px;
+    display: inline-block;
+  }
+  .vlr-summary-pill strong { color: #4ade80; }
+  .vlr-field-label {
+    font-size: 10px;
+    color: #8fa3b8;
+    display: block;
+    margin-bottom: 2px;
+  }
+</style>
+
+<!-- BARRA SUPERIOR DE MODO CARREIRA -->
+<div id="vlr-career-bar">
+  <div class="vlr-c-group">
+    <span class="vlr-c-badge">Modo Carreira</span>
+    <select id="vlr-career-select" class="vlr-c-select" title="Minhas Carreiras"></select>
+    <button type="button" class="vlr-c-btn primary" id="vlr-open-new-career-btn">+ Nova Carreira</button>
+    <button type="button" class="vlr-c-btn danger" id="vlr-del-career-btn" title="Excluir carreira atual">Excluir</button>
+  </div>
+  <div class="vlr-c-group">
+    <button type="button" class="vlr-c-btn primary" id="vlr-open-club-btn">🏢 Contratos, Patrocínios & Premiações</button>
+  </div>
+</div>
+
+<!-- MODAL 1: ESCOLHER TIME PARA NOVA CARREIRA -->
+<div id="vlr-new-career-modal" class="vlr-overlay-modal">
+  <div class="vlr-modal-box" style="max-width: 680px;">
+    <div class="vlr-modal-head">
+      <div>
+        <strong style="font-size:16px;">Iniciar Novo Modo Carreira</strong>
+        <div style="font-size:12px;color:#9fb0c2;">Escolha uma organização abaixo ou crie um time do zero</div>
+      </div>
+      <button type="button" class="vlr-c-btn" id="vlr-close-new-career-btn">✕ Fechar</button>
+    </div>
+
+    <div class="vlr-team-grid" id="vlr-preset-teams-grid"></div>
+
+    <!-- Opção para criar time próprio na nova carreira -->
+    <div style="background:#131c24;padding:12px;border-radius:6px;border:1px solid #2b3947;margin-bottom:14px;">
+      <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:#fff;">Ou crie uma Organização Personalizada:</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <input type="text" id="vlr-custom-tag" class="vlr-c-input" placeholder="Sigla (ex: FOX)" maxlength="6" style="width:110px;">
+        <input type="text" id="vlr-custom-name" class="vlr-c-input" placeholder="Nome do Time (ex: Team Fox)" style="flex:1;min-width:160px;">
+        <input type="color" id="vlr-custom-color" value="#ff4655" style="height:31px;width:42px;border:none;background:none;cursor:pointer;">
+        <button type="button" class="vlr-c-btn" id="vlr-select-custom-team-btn">Usar este Time</button>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #2e3d4d;padding-top:12px;">
+      <input type="text" id="vlr-career-title-input" class="vlr-c-input" placeholder="Nome do Save (ex: Carreira LOUD 2026)" style="flex:1;min-width:200px;">
+      <button type="button" class="vlr-c-btn success" id="vlr-confirm-start-career-btn">▶ Começar Carreira</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL 2: GESTÃO DA ORG (CONTRATOS, PATROCÍNIOS, NAMING RIGHTS E PREMIAÇÕES) -->
+<div id="vlr-club-modal" class="vlr-overlay-modal">
+  <div class="vlr-modal-box">
+    <div class="vlr-modal-head">
+      <div>
+        <strong id="vlr-club-modal-title" style="font-size:16px;">Gestão da Organização</strong>
+        <div id="vlr-club-modal-sub" style="font-size:12px;color:#9fb0c2;margin-top:2px;"></div>
+      </div>
+      <button type="button" class="vlr-c-btn" id="vlr-close-club-btn">✕ Fechar</button>
+    </div>
+
+    <!-- Abas do Clube -->
+    <div class="vlr-subtabs">
+      <button type="button" class="vlr-subtab-btn active" data-subtab="contracts">📋 Contratos & Salários</button>
+      <button type="button" class="vlr-subtab-btn" data-subtab="sponsors">🤝 Patrocínios & Naming Rights</button>
+      <button type="button" class="vlr-subtab-btn" data-subtab="prizes">🏆 Premiações Ganhas</button>
+    </div>
+
+    <!-- Conteúdo Dinâmico das Abas -->
+    <div id="vlr-club-tab-content"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const MASTER_KEY = "vlr_career_manager_v3";
+  const POSICOES = ["Duelista", "Iniciador", "Controlador", "Sentinela", "Flex", "IGL"];
+
+  // Times prontos para iniciar carreira
+  const PRESET_TEAMS = [
+    {
+      tag: "LOUD",
+      name: "LOUD VALORANT",
+      color: "#15ff00",
+      players: [
+        { name: "Tkzin", role: "Duelista", salary: "R$ 25.000", buyout: "R$ 450.000", duration: "2 anos (2028)" },
+        { name: "K0smic", role: "Iniciador", salary: "R$ 20.000", buyout: "R$ 350.000", duration: "2 anos (2028)" },
+        { name: "Basic", role: "Controlador", salary: "R$ 20.000", buyout: "R$ 350.000", duration: "1 ano (2027)" },
+        { name: "Cortezia", role: "Sentinela", salary: "R$ 22.000", buyout: "R$ 400.000", duration: "2 anos (2028)" },
+        { name: "JuanZx", role: "Flex", salary: "R$ 18.000", buyout: "R$ 300.000", duration: "2 anos (2028)" }
+      ]
+    },
+    {
+      tag: "SEN",
+      name: "Sentinels",
+      color: "#ce0037",
+      players: [
+        { name: "zekken", role: "Duelista", salary: "$ 18.000", buyout: "$ 350.000", duration: "2 anos" },
+        { name: "N4RRATE", role: "Iniciador", salary: "$ 15.000", buyout: "$ 280.000", duration: "2 anos" },
+        { name: "bang", role: "Controlador", salary: "$ 14.000", buyout: "$ 250.000", duration: "1 ano" },
+        { name: "johnqt", role: "IGL", salary: "$ 16.000", buyout: "$ 300.000", duration: "2 anos" },
+        { name: "Zellsis", role: "Flex", salary: "$ 14.000", buyout: "$ 220.000", duration: "1 ano" }
+      ]
+    },
+    {
+      tag: "MIBR",
+      name: "MIBR",
+      color: "#eab308",
+      players: [
+        { name: "aspas", role: "Duelista", salary: "$ 25.000", buyout: "$ 500.000", duration: "2 anos" },
+        { name: "cortezia", role: "Sentinela", salary: "$ 10.000", buyout: "$ 180.000", duration: "1 ano" },
+        { name: "xenom", role: "Controlador", salary: "$ 10.000", buyout: "$ 180.000", duration: "1 ano" },
+        { name: "artzin", role: "Flex", salary: "$ 11.000", buyout: "$ 200.000", duration: "2 anos" },
+        { name: "nzr", role: "IGL", salary: "$ 12.000", buyout: "$ 220.000", duration: "1 ano" }
+      ]
+    },
+    {
+      tag: "FUR",
+      name: "FURIA Esports",
+      color: "#ffffff",
+                                                               
