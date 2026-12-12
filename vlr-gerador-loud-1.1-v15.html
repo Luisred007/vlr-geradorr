@@ -442,3 +442,105 @@ function render() {
 }
 render();
 </script></body></html>
+
+<!-- INÍCIO DO SISTEMA DE POSIÇÕES DOS JOGADORES -->
+<style>
+  .vlr-role-select {
+    background: #1b222a;
+    color: #b8c2cc;
+    border: 1px solid #36414d;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 4px;
+    margin-left: 6px;
+    cursor: pointer;
+    outline: none;
+    vertical-align: middle;
+  }
+  .vlr-role-select:hover {
+    border-color: #ff4655;
+    color: #ffffff;
+  }
+  /* Ajuste automático para Modo Claro */
+  body.light-mode .vlr-role-select,
+  [data-theme="light"] .vlr-role-select {
+    background: #ffffff;
+    color: #333333;
+    border-color: #cccccc;
+  }
+</style>
+
+<script>
+(function() {
+  const POSICOES = ["", "Duelista", "Iniciador", "Controlador", "Sentinela", "Flex", "IGL"];
+  const STORAGE_KEY = "vlr_player_roles_v1";
+
+  function carregarRoles() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; }
+    catch (e) { return {}; }
+  }
+
+  function salvarRole(jogador, role) {
+    const dados = carregarRoles();
+    dados[jogador.trim().toLowerCase()] = role;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dados));
+  }
+
+  function injetarSeletores() {
+    const rolesSalvas = carregarRoles();
+    // Procura inputs de nome ou células de jogador nas tabelas
+    const alvos = document.querySelectorAll(
+      'input[type="text"], td:first-child, .player-name, [contenteditable="true"]'
+    );
+
+    alvos.forEach((el) => {
+      // Ignora campos que não são nomes de jogadores (ex: placares, títulos, busca)
+      if (el.dataset.roleInjected) return;
+      if (el.closest('thead') || el.tagName === 'TH') return;
+      if (el.type === 'number' || (el.value && !isNaN(el.value))) return;
+      if (el.placeholder && /buscar|search|placar|score|time|team|mapa|map/i.test(el.placeholder)) return;
+
+      const nomeAtual = (el.value !== undefined ? el.value : el.innerText).trim();
+      if (!nomeAtual || nomeAtual.length > 25) return;
+
+      // Marca como processado para não duplicar
+      el.dataset.roleInjected = "true";
+
+      const select = document.createElement("select");
+      select.className = "vlr-role-select";
+      select.title = "Posição do jogador";
+
+      POSICOES.forEach((pos) => {
+        const opt = document.createElement("option");
+        opt.value = pos;
+        opt.textContent = pos === "" ? "Posição..." : pos;
+        select.appendChild(opt);
+      });
+
+      const chave = nomeAtual.toLowerCase();
+      if (rolesSalvas[chave]) {
+        select.value = rolesSalvas[chave];
+      }
+
+      select.addEventListener("change", () => {
+        const nome = (el.value !== undefined ? el.value : el.innerText).trim();
+        if (nome) salvarRole(nome, select.value);
+      });
+
+      // Insere o seletor logo após o campo de nome
+      if (el.tagName === "INPUT") {
+        el.insertAdjacentElement("afterend", select);
+      } else {
+        el.appendChild(select);
+      }
+    });
+  }
+
+  // Roda ao carregar e sempre que a tabela mudar (troca de mapa ou time)
+  window.addEventListener("DOMContentLoaded", () => setTimeout(injetarSeletores, 300));
+  const observer = new MutationObserver(() => injetarSeletores());
+  observer.observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+<!-- FIM DO SISTEMA DE POSIÇÕES DOS JOGADORES -->
