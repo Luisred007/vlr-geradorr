@@ -1756,4 +1756,159 @@ render();
   document.getElementById("vlr-delc").onclick=function(){
     const db=getDB();
     if(Object.keys(db.list).length<=1){alert("Mantenha pelo menos 1 carreira.");return;}
-
+(!confirm("Excluir esta carreira?"))return;
+delete db.list[db.active];
+db.active=Object.keys(db.list)[0];
+saveDB(db);
+restore(db.list[db.active].snap);
+location.reload();
+};
+function renderTeams(){
+const g=document.getElementById("vlr-tgrid");
+g.innerHTML="";
+TEAMS.forEach(t=>{
+const d=document.createElement("div");
+d.className="vlr-tm"+(picked.tag===t.tag?" sel":"");
+d.innerHTML=''+t.tag+''+t.name+'';
+d.onclick=function(){
+picked=JSON.parse(JSON.stringify(t));
+document.getElementById("vlr-ctitle").value="Carreira "+t.tag;
+renderTeams();
+};
+g.appendChild(d);
+});
+}
+document.getElementById("vlr-newc").onclick=function(){
+renderTeams();
+document.getElementById("vlr-ctitle").value="Carreira "+picked.tag;
+document.getElementById("vlr-m1").classList.add("open");
+};
+document.getElementById("vlr-c1").onclick=function(){document.getElementById("vlr-m1").classList.remove("open");};
+document.getElementById("vlr-cuse").onclick=function(){
+const tag=document.getElementById("vlr-ctag").value.trim().toUpperCase();
+const name=document.getElementById("vlr-cname").value.trim();
+const color=document.getElementById("vlr-ccol").value;
+if(!tag||!name){alert("Preencha sigla e nome.");return;}
+picked={tag,name,color,players:[
+{name:"Jogador 1",role:"Duelista",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"},
+{name:"Jogador 2",role:"Iniciador",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"},
+{name:"Jogador 3",role:"Controlador",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"},
+{name:"Jogador 4",role:"Sentinela",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"},
+{name:"Jogador 5",role:"Flex",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"}
+]};
+document.getElementById("vlr-ctitle").value="Carreira "+tag;
+alert("Time "+tag+" selecionado!");
+};
+document.getElementById("vlr-startc").onclick=function(){
+const db=getDB();
+if(db.list[db.active]) db.list[db.active].snap=snap();
+const nid="c_"+Date.now();
+const title=document.getElementById("vlr-ctitle").value.trim()||("Carreira "+picked.tag);
+db.list[nid]={id:nid,title,snap:{},org:{
+tag:picked.tag,name:picked.name,color:picked.color,naming:"",namingVal:"",
+players:JSON.parse(JSON.stringify(picked.players)),sponsors:[],prizes:[]
+}};
+db.active=nid;
+saveDB(db);
+restore({});
+location.reload();
+};
+function renderOrg(){
+const db=getDB();
+const org=db.list[db.active].org;
+document.getElementById("vlr-m2t").innerHTML='['+org.tag+'] '+(org.naming?org.name+' ('+org.naming+')':org.name);
+const b=document.getElementById("vlr-m2b");
+b.innerHTML="";
+if(tab==="c"){
+const add=document.createElement("button");
+add.className="vlr-bt p"; add.textContent="+ Adicionar Jogador"; add.style.marginBottom="10px";
+add.onclick=function(){
+org.players.push({name:"NovoJogador",role:"Duelista",salary:"R$ 15.000",buyout:"R$ 200.000",duration:"2 anos"});
+saveDB(db); renderOrg();
+};
+b.appendChild(add);
+org.players.forEach((p,i)=>{
+const c=document.createElement("div"); c.className="vlr-cd";
+c.innerHTML=''+
+'Jogador'+
+'Posição'+ROLES.map(r=>'<option '+(p.role===r?'selected':'')+'>'+r+'').join('')+''+
+'Salário'+
+'Multa Rescisória'+
+'Tempo Contrato'+
+'✕';
+const ins=c.querySelectorAll("input,select");
+ins[0].onchange=function(){org.players[i].name=this.value;saveDB(db);};
+ins[1].onchange=function(){org.players[i].role=this.value;saveDB(db);};
+ins[2].onchange=function(){org.players[i].salary=this.value;saveDB(db);};
+ins[3].onchange=function(){org.players[i].buyout=this.value;saveDB(db);};
+ins[4].onchange=function(){org.players[i].duration=this.value;saveDB(db);};
+c.querySelector("button").onclick=function(){org.players.splice(i,1);saveDB(db);renderOrg();};
+b.appendChild(c);
+});
+}
+if(tab==="s"){
+const nr=document.createElement("div"); nr.className="vlr-cd";
+nr.innerHTML='🏟️ Naming Rights da Org'+
+''+
+''+
+'';
+const nins=nr.querySelectorAll("input");
+nins[0].onchange=function(){org.naming=this.value;saveDB(db);renderOrg();};
+nins[1].onchange=function(){org.namingVal=this.value;saveDB(db);};
+b.appendChild(nr);
+const add=document.createElement("button");
+add.className="vlr-bt p"; add.textContent="+ Novo Patrocínio"; add.style.marginBottom="10px";
+add.onclick=function(){org.sponsors.push({brand:"Patrocinador",val:"R$ 100.000",dur:"12 meses"});saveDB(db);renderOrg();};
+b.appendChild(add);
+org.sponsors.forEach((s,i)=>{
+const c=document.createElement("div"); c.className="vlr-cd";
+c.innerHTML=''+
+''+
+'✕';
+const ins=c.querySelectorAll("input");
+ins[0].onchange=function(){org.sponsors[i].brand=this.value;saveDB(db);};
+ins[1].onchange=function(){org.sponsors[i].val=this.value;saveDB(db);};
+ins[2].onchange=function(){org.sponsors[i].dur=this.value;saveDB(db);};
+c.querySelector("button").onclick=function(){org.sponsors.splice(i,1);saveDB(db);renderOrg();};
+b.appendChild(c);
+});
+}
+if(tab==="p"){
+const add=document.createElement("button");
+add.className="vlr-bt p"; add.textContent="+ Nova Premiação"; add.style.marginBottom="10px";
+add.onclick=function(){org.prizes.push({tour:"VCT Americas 2026",pos:"1º Lugar",val:"R$ 250.000"});saveDB(db);renderOrg();};
+b.appendChild(add);
+org.prizes.forEach((p,i)=>{
+const c=document.createElement("div"); c.className="vlr-cd";
+c.innerHTML=''+
+''+
+'✕';
+const ins=c.querySelectorAll("input");
+ins[0].onchange=function(){org.prizes[i].tour=this.value;saveDB(db);};
+ins[1].onchange=function(){org.prizes[i].pos=this.value;saveDB(db);};
+ins[2].onchange=function(){org.prizes[i].val=this.value;saveDB(db);};
+c.querySelector("button").onclick=function(){org.prizes.splice(i,1);saveDB(db);renderOrg();};
+b.appendChild(c);
+});
+}
+}
+document.getElementById("vlr-openorg").onclick=function(){renderOrg();document.getElementById("vlr-m2").classList.add("open");};
+document.getElementById("vlr-c2").onclick=function(){document.getElementById("vlr-m2").classList.remove("open");renderBar();};
+document.querySelectorAll("#vlr-m2 .vlr-tb button").forEach(btn=>{
+btn.onclick=function(){
+document.querySelectorAll("#vlr-m2 .vlr-tb button").forEach(x=>x.classList.remove("act"));
+this.classList.add("act");
+tab=this.dataset.t;
+renderOrg();
+};
+});
+setInterval(()=>{
+addMD5();
+const db=getDB();
+if(db.list[db.active]){db.list[db.active].snap=snap();saveDB(db);}
+},1500);
+const bar=document.getElementById("vlr-cb");
+if(bar) document.body.insertAdjacentElement("afterbegin",bar);
+renderBar();
+addMD5();
+})();
