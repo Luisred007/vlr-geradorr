@@ -1011,3 +1011,466 @@ EDIÇÃO 3 — antes de </body>, depois do seu <script> principal, cole:
 </script>
 </body>
   
+/*!
+ * career-saves.js — Múltiplos saves de Modo Carreira (estilo Football Manager)
+ *
+ *  - Cada carreira nova fica em uma chave própria do localStorage:  vctcm:career:<id>
+ *  - Índice dos saves:                                              vctcm:registry
+ *  - O save original da LOUD NUNCA é movido, regravado ou apagado: o módulo só guarda
+ *    uma referência (a chave antiga) para você alternar entre ele e as carreiras novas.
+ *
+ * Uso rápido (no index.html, antes de </body>):
+ *   (carregar este arquivo com uma tag script apontando para career-saves.js)
+ *   <button data-career-action="hub">Carreiras</button>
+ *   <button data-career-action="new">+ Nova Carreira</button>
+ *   <div id="career-roster-panel"></div>   <!-- aba Elenco / Contratos -->
+ */
+(function (global) {
+  'use strict';
+
+  /* ======================================================================
+   * CONFIGURAÇÃO  (pode sobrescrever com CareerSaves.configure({...}))
+   * ==================================================================== */
+  const CFG = {
+    prefix: 'vctcm',
+    currency: 'USD',            // 'BRL', 'USD', 'EUR'...
+    locale: 'pt-BR',
+    signingFeeMonths: 1,        // luvas = salário mensal x N, cobradas ao contratar
+    marketSize: 8,              // free agents gerados no mercado
+    roles: ['Duelista', 'Iniciador', 'Controlador', 'Sentinela', 'Flex', 'IGL'],
+    specialties: [
+      { id: 'Tático', desc: 'Foco em estratégia e leitura de jogo.' },
+      { id: 'Desenvolvedor de Talentos', desc: 'Foco em evolução de jovens.' },
+      { id: 'Analista', desc: 'Foco em scouting e dados.' },
+      { id: 'Motivador', desc: 'Foco em moral e psicologia do elenco.' },
+      { id: 'Negociador', desc: 'Jogadores aceitam propostas até 5% abaixo do pedido.' }
+    ],
+    regions: ['VCT Americas', 'VCT EMEA', 'VCT Pacific', 'VCT China', 'Challengers Brasil', 'Game Changers'],
+    legacy: {
+      enabled: true,
+      id: 'legacy-loud',
+      label: 'LOUD — save original',
+      orgName: 'LOUD',
+      tag: 'LOUD',
+      storageKey: null          // se souber a chave do seu save atual, coloque aqui (ex.: 'loudCareer')
+    },
+    getTeams: null              // () => array/objeto com os times do seu gerador
+  };
+
+  const FALLBACK_TEAMS = [
+    ['LOUD', 'LOUD', 'VCT Americas'], ['Sentinels', 'SEN', 'VCT Americas'], ['Cloud9', 'C9', 'VCT Americas'],
+    ['NRG', 'NRG', 'VCT Americas'], ['FURIA', 'FUR', 'VCT Americas'], ['MIBR', 'MIBR', 'VCT Americas'],
+    ['FNATIC', 'FNC', 'VCT EMEA'], ['Team Liquid', 'TL', 'VCT EMEA'], ['Team Vitality', 'VIT', 'VCT EMEA'],
+    ['Team Heretics', 'TH', 'VCT EMEA'], ['G2 Esports', 'G2', 'VCT EMEA'], ['Paper Rex', 'PRX', 'VCT Pacific'],
+    ['DRX', 'DRX', 'VCT Pacific'], ['Gen.G', 'GEN', 'VCT Pacific'], ['EDward Gaming', 'EDG', 'VCT China']
+  ];
+
+  /* ======================================================================
+   * UTILITÁRIOS
+   * ==================================================================== */
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const num = (v, d) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Number(v) : d;
+  const round100 = n => Math.round(n / 100) * 100;
+  const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  function money(n) {
+    try {
+      return new Intl.NumberFormat(CFG.locale, { style: 'currency', currency: CFG.currency, maximumFractionDigits: 0 }).format(n || 0);
+    } catch (e) { return String(Math.round(n || 0)); }
+  }
+  function fmtDate(ts) {
+    return ts ? new Date(ts).toLocaleDateString(CFG.locale) : '—';
+  }
+
+  const K = {
+    registry: () => CFG.prefix + ':registry',
+    career: id => CFG.prefix + ':career:' + id
+  };
+
+  function read(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { console.warn('[CareerSaves] erro ao ler', key, e); return fallback; }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (e) { console.warn('[CareerSaves] erro ao salvar', key, e); toast('Não foi possível salvar (armazenamento cheio?)'); return false; }
+  }
+
+  /* ---- eventos ---- */
+  const listeners = {};
+  function on(ev, fn) {
+    (listeners[ev] = listeners[ev] || []).push(fn);
+    return () => { listeners[ev] = (listeners[ev] || []).filter(f => f !== fn); };
+  }
+  function emit(ev, payload) {
+    (listeners[ev] || []).forEach(fn => { try { fn(payload); } catch (e) { console.error(e); } });
+  }
+
+  /* ======================================================================
+   * ESTADO
+   * ==================================================================== */
+  let registry = null;   // { version, activeId, careers: [entry] }
+  let active = null;     // objeto da carreira nova ativa (null se nenhuma ou se for a legacy)
+  let wizard = null;
+  let modalEl = null;
+  let inited = false;
+
+  /* ======================================================================
+   * REGISTRO DE SAVES
+   * ==================================================================== */
+  function legacyCandidates() {
+    const out = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k.indexOf(CFG.prefix + ':') === 0) continue;
+        const v = localStorage.getItem(k) || '';
+        if (v.length < 20) continue;
+        if (/loud/i.test(k) || /loud/i.test(v)) out.push({ key: k, size: v.length });
+      }
+    } catch (e) { /* ignore */ }
+    return out;
+  }
+
+  function ensureLegacy(reg) {
+    if (!CFG.legacy.enabled) return;
+    let e = reg.careers.find(c => c.legacy);
+    if (!e) {
+      let key = CFG.legacy.storageKey;
+      if (!key) {
+        const cands = legacyCandidates();
+        if (cands.length === 1) key = cands[0].key;
+      }
+      e = {
+        id: CFG.legacy.id, legacy: true, name: CFG.legacy.label,
+        orgName: CFG.legacy.orgName, tag: CFG.legacy.tag, region: '', managerNick: '',
+        primary: '#ff4655', secondary: '#0f1923', budget: null, rosterCount: null, month: null,
+        createdAt: Date.now(), lastPlayedAt: null, storageKey: key || null
+      };
+      reg.careers.push(e);
+    } else if (CFG.legacy.storageKey && e.storageKey !== CFG.legacy.storageKey) {
+      e.storageKey = CFG.legacy.storageKey;
+    }
+  }
+
+  function loadRegistry() {
+    let r = read(K.registry(), null);
+    if (!r || !Array.isArray(r.careers)) r = { version: 1, activeId: null, careers: [] };
+    ensureLegacy(r);
+    registry = r;
+    writeRegistry();
+    return r;
+  }
+  function writeRegistry() { return write(K.registry(), registry); }
+
+  function syncEntry(e, c) {
+    e.name = c.label || (c.org.name + ' — ' + c.manager.nick);
+    e.orgName = c.org.name; e.tag = c.org.tag; e.region = c.org.region;
+    e.managerNick = c.manager.nick;
+    e.primary = c.org.colors.primary; e.secondary = c.org.colors.secondary;
+    e.budget = c.org.budget; e.rosterCount = c.roster.length; e.month = c.month;
+  }
+
+  function persistActive() {
+    if (!active) return false;
+    active.updatedAt = Date.now();
+    const ok = write(K.career(active.id), active);
+    const e = registry.careers.find(x => x.id === active.id);
+    if (e) syncEntry(e, active);
+    writeRegistry();
+    return ok;
+  }
+
+  function activeEntry() {
+    return registry && registry.careers.find(c => c.id === registry.activeId) || null;
+  }
+
+  function openCareer(id) {
+    const e = registry.careers.find(c => c.id === id);
+    if (!e) return;
+    if (e.legacy) {
+      active = null;
+    } else {
+      const c = read(K.career(id), null);
+      if (!c) { toast('Save não encontrado no navegador.'); return; }
+      active = c;
+    }
+    registry.activeId = id;
+    e.lastPlayedAt = Date.now();
+    writeRegistry();
+    applyTheme();
+    refreshPanels();
+    emitChange();
+  }
+
+  function emitChange() {
+    const entry = activeEntry();
+    emit('change', { entry, career: active, legacy: !!(entry && entry.legacy) });
+  }
+
+  function deleteCareer(id) {
+    const e = registry.careers.find(c => c.id === id);
+    if (!e || e.legacy) return;
+    if (!confirm('Excluir a carreira "' + e.name + '"? Isso não afeta seu save da LOUD.')) return;
+    try { localStorage.removeItem(K.career(id)); } catch (err) { /* ignore */ }
+    registry.careers = registry.careers.filter(c => c.id !== id);
+    if (registry.activeId === id) { registry.activeId = null; active = null; applyTheme(); emitChange(); }
+    writeRegistry();
+    refreshPanels();
+    renderHub();
+  }
+
+  function renameCareer(id) {
+    const e = registry.careers.find(c => c.id === id);
+    if (!e || e.legacy) return;
+    const nv = prompt('Novo nome do save:', e.name);
+    if (!nv || !nv.trim()) return;
+    e.name = nv.trim().slice(0, 60);
+    if (id === (active && active.id)) { active.label = e.name; persistActive(); }
+    else { const c = read(K.career(id), null); if (c) { c.label = e.name; write(K.career(id), c); } }
+    writeRegistry();
+    renderHub();
+  }
+
+  /* ======================================================================
+   * TIMES DO GERADOR (detecção + normalização)
+   * ==================================================================== */
+  function normRole(r) {
+    const s = String(r || '').toLowerCase();
+    if (/igl|capit|captain|líder|lider/.test(s)) return 'IGL';
+    if (/duel/.test(s)) return 'Duelista';
+    if (/initi|inici/.test(s)) return 'Iniciador';
+    if (/control|smok/.test(s)) return 'Controlador';
+    if (/sentin/.test(s)) return 'Sentinela';
+    return 'Flex';
+  }
+
+  function playerFromRaw(raw, i) {
+    if (typeof raw === 'string') raw = { nick: raw };
+    raw = raw || {};
+    const nickField = raw.nick || raw.ign || raw.handle;
+    const nick = nickField || raw.name || raw.nome || ('Jogador ' + (i + 1));
+    const realName = raw.realName || raw.fullName || raw.nomeCompleto || (nickField ? (raw.name || raw.nome || '') : '');
+    const salary = Math.max(0, num(raw.salary != null ? raw.salary : (raw.salario != null ? raw.salario : raw['salário']), 8000));
+    const months = Math.max(1, Math.round(num(raw.contractMonths, 12)));
+    return {
+      id: uid() + i,
+      nick: String(nick),
+      name: String(realName || ''),
+      role: normRole(raw.role || raw.funcao || raw['função'] || raw.position),
+      ovr: num(raw.ovr != null ? raw.ovr : (raw.overall != null ? raw.overall : raw.rating), null),
+      age: num(raw.age != null ? raw.age : raw.idade, null),
+      salary,
+      contractMonths: months,
+      releaseClause: Math.max(0, num(raw.releaseClause, Math.round(salary * 6))),
+      askingSalary: Math.round(salary * 1.1),
+      signedMonth: 1
+    };
+  }
+
+  function normTeam(t, key) {
+    if (!t) return null;
+    if (typeof t === 'string') t = { name: t };
+    const name = t.name || t.nome || t.org || t.team || t.teamName || (typeof key === 'string' ? key : '');
+    if (!name) return null;
+    const tag = String(t.tag || t.sigla || t.abbr || t.short || String(name).replace(/[^A-Za-z]/g, '').slice(0, 3)).toUpperCase();
+    const c = t.colors || {};
+    const p1 = c.primary || t.primaryColor || t.color || t.cor;
+    const p2 = c.secondary || t.secondaryColor || t.color2 || t.cor2;
+    const rawPlayers = t.players || t.roster || t.elenco || t.jogadores || t.squad || [];
+    return {
+      id: String(t.id != null ? t.id : (key != null ? key : name)),
+      name: String(name),
+      tag,
+      region: String(t.region || t.regiao || t['região'] || t.liga || t.league || ''),
+      primary: isHex(p1) ? p1 : '#ff4655',
+      secondary: isHex(p2) ? p2 : '#0f1923',
+      budget: num(t.budget != null ? t.budget : t.orcamento, null),
+      players: Array.isArray(rawPlayers) ? rawPlayers.map(playerFromRaw) : []
+    };
+  }
+
+  function detectRawTeams() {
+    if (typeof CFG.getTeams === 'function') {
+      try { const r = CFG.getTeams(); if (r && Object.keys(r).length) return r; } catch (e) { console.warn('[CareerSaves] getTeams falhou', e); }
+    }
+    const names = ['TEAMS', 'teams', 'TIMES', 'times', 'ORGS', 'orgs', 'ORGANIZATIONS', 'organizations', 'organizacoes', 'TEAM_POOL', 'teamPool', 'allTeams'];
+    for (let i = 0; i < names.length; i++) {
+      const n = names[i];
+      try {
+        // eval indireto enxerga também const/let globais (que não ficam em window)
+        if ((0, eval)('typeof ' + n) !== 'undefined') {
+          const v = (0, eval)(n);
+          if (v && typeof v === 'object' && Object.keys(v).length) return v;
+        }
+      } catch (e) { /* ignore */ }
+    }
+    return null;
+  }
+
+  function getTeams() {
+    const raw = detectRawTeams();
+    let list = [];
+    if (raw) {
+      const entries = Array.isArray(raw) ? raw.map((v, i) => [i, v]) : Object.entries(raw);
+      list = entries.map(([k, v]) => normTeam(v, k)).filter(Boolean);
+    }
+    if (list.length) return { list, fallback: false };
+    return {
+      list: FALLBACK_TEAMS.map(t => normTeam({ name: t[0], tag: t[1], region: t[2] }, t[0])),
+      fallback: true
+    };
+  }
+
+  /* ======================================================================
+   * MERCADO (free agents gerados)
+   * ==================================================================== */
+  const NICK_A = ['Zy', 'Kra', 'Vex', 'Nox', 'Tal', 'Rin', 'Dro', 'Mak', 'Syl', 'Quo', 'Bly', 'Fen', 'Jax', 'Lum', 'Ori', 'Pyr', 'Kiv', 'Zel', 'Hax', 'Nyx'];
+  const NICK_B = ['x', 'on', 'ix', 'a', 'or', 'en', 'is', 'ex', 'o', 'yn', 'ar', 'us'];
+
+  function genFreeAgent(takenNicks) {
+    let nick, tries = 0;
+    do { nick = pick(NICK_A) + pick(NICK_B); tries++; } while (takenNicks.has(nick.toLowerCase()) && tries < 40);
+    takenNicks.add(nick.toLowerCase());
+    const ovr = rand(60, 90);
+    const ask = Math.max(2500, round100(3000 + (ovr - 60) * 900 + rand(-1500, 2500)));
+    return {
+      id: uid() + rand(0, 999), nick, name: '', role: pick(CFG.roles), ovr, age: rand(17, 28),
+      askingSalary: ask, salary: ask, contractMonths: 12, releaseClause: ask * 6, generated: true
+    };
+  }
+
+  function genMarket(keep, roster) {
+    const taken = new Set();
+    (roster || []).forEach(p => taken.add(p.nick.toLowerCase()));
+    const market = (keep || []).filter(p => !p.generated);
+    market.forEach(p => taken.add(p.nick.toLowerCase()));
+    while (market.filter(p => p.generated).length < CFG.marketSize) market.push(genFreeAgent(taken));
+    return market;
+  }
+
+  /* ======================================================================
+   * CRIAÇÃO DA CARREIRA
+   * ==================================================================== */
+  function createCareerFromWizard() {
+    const w = wizard;
+    const team = w.mode === 'existing' ? w.teams.find(t => t.id === w.teamId) : null;
+    const org = {
+      name: w.org.name.trim(),
+      tag: w.org.tag.trim().toUpperCase(),
+      region: w.org.region.trim(),
+      budget: Math.max(0, Math.round(w.org.budget)),
+      colors: { primary: w.org.primary, secondary: w.org.secondary },
+      baseTeamId: team ? team.id : null
+    };
+    const roster = (team && w.keepRoster)
+      ? team.players.map((p, i) => Object.assign(JSON.parse(JSON.stringify(p)), { id: uid() + i }))
+      : [];
+    const now = Date.now();
+    const career = {
+      id: uid(),
+      version: 1,
+      label: (w.label || '').trim() || (org.name + ' — ' + w.manager.nick.trim()),
+      createdAt: now, updatedAt: now,
+      org,
+      manager: { nick: w.manager.nick.trim(), specialty: w.manager.specialty },
+      roster,
+      market: genMarket([], roster),
+      month: 1,
+      ledger: []
+    };
+    addLedger(career, 'Início da carreira', org.budget);
+
+    if (!write(K.career(career.id), career)) return;
+    const entry = { id: career.id, legacy: false, createdAt: now, lastPlayedAt: now };
+    syncEntry(entry, career);
+    registry.careers.unshift(entry);
+    writeRegistry();
+    closeModal();
+    wizard = null;
+    openCareer(career.id);
+    toast('Carreira criada: ' + career.label);
+    if (!document.querySelector(PANEL_SELECTOR)) openRoster();
+  }
+
+  function addLedger(c, desc, amount) {
+    c.ledger.unshift({ month: c.month, desc, amount, balance: c.org.budget, t: Date.now() });
+    if (c.ledger.length > 100) c.ledger.length = 100;
+  }
+
+  /* ======================================================================
+   * NEGOCIAÇÃO / CONTRATOS
+   * ==================================================================== */
+  function payroll(c) { return c.roster.reduce((s, p) => s + (p.salary || 0), 0); }
+
+  function evaluateOffer(c, player, offer) {
+    const ask = player.askingSalary || player.salary || 1;
+    const bonus = c.manager.specialty === 'Negociador' ? 0.05 : 0;
+    const ratio = offer.salary / ask + bonus;
+    if (ratio >= 1) return { status: 'accept' };
+    if (ratio >= 0.85) return { status: 'counter', salary: Math.ceil((ask * (1 - bonus)) / 100) * 100 };
+    return { status: 'reject' };
+  }
+
+  function submitContract(ctx, form) {
+    const c = active; if (!c) return;
+    const p = ctx.player;
+    const isNew = ctx.kind === 'new';
+    const msg = document.getElementById('cs-neg-msg');
+    const showMsg = (html, cls) => { msg.className = 'cs-msg ' + (cls || ''); msg.innerHTML = html; };
+
+    const offer = {
+      role: CFG.roles.indexOf(form.role) >= 0 ? form.role : 'Flex',
+      salary: Math.round(form.salary),
+      months: Math.round(form.months),
+      clause: Math.round(form.clause)
+    };
+    if (!(offer.salary > 0)) return showMsg('Informe um salário mensal maior que zero.', 'cs-bad');
+    if (!(offer.months >= 1 && offer.months <= 60)) return showMsg('O contrato deve ter entre 1 e 60 meses.', 'cs-bad');
+    if (!(offer.clause >= 0)) return showMsg('A multa rescisória não pode ser negativa.', 'cs-bad');
+
+    const termsChanged = isNew || offer.salary !== p.salary || offer.months !== p.contractMonths || offer.clause !== p.releaseClause;
+
+    // Só mudou a função: sem custo e sem negociação
+    if (!termsChanged) {
+      if (offer.role !== p.role) { p.role = offer.role; persistActive(); refreshPanels(); toast('Função atualizada.'); }
+      closeModal();
+      return;
+    }
+
+    const fee = isNew ? offer.salary * CFG.signingFeeMonths : 0;
+    if (fee > c.org.budget) return showMsg('Orçamento insuficiente para as luvas (' + money(fee) + ').', 'cs-bad');
+
+    if (!form.free) {
+      const res = evaluateOffer(c, p, offer);
+      if (res.status === 'reject') {
+        return showMsg('<b>' + esc(p.nick) + '</b> recusou: a proposta está muito abaixo do que ele pede (' + money(p.askingSalary) + '/mês).', 'cs-bad');
+      }
+      if (res.status === 'counter') {
+        return showMsg('<b>' + esc(p.nick) + '</b> contrapropõe <b>' + money(res.salary) + '/mês</b>. ' +
+          '<button type="button" class="cs-btn cs-sm" data-cs-act="accept-counter" data-salary="' + res.salary + '">Usar contraproposta</button>', 'cs-warn');
+      }
+    }
+
+    if (isNew) {
+      c.market = c.market.filter(m => m.id !== p.id);
+      c.roster.push({
+        id: p.id, nick: p.nick, name: p.name || '', role: offer.role, ovr: p.ovr == null ? null : p.ovr, age: p.age == null ? null : p.age,
+        salary: offer.salary, contractMonths: offer.months, releaseClause: offer.clause,
+        askingSalary: Math.round(offer.salary * 1.08), signedMonth: c.month
+      });
+      c.org.budget -= fee;
+      addLedger(c, 'Contratação de ' + p.nick + ' (luvas)', -fee);
+      toast(p.nick + ' contratado!');
+    } else {
+      p.role = offer.role; p.salary = offer.salary; p.contractMonths = offer.months; p.releaseClause = offer.clause;
+      p.askingSalary = Math.round(offer.salary * 1.08);
+      addLedger(c, 'Contrato renegociado: ' + p.nick, 0);
+      toast('Contrato de ' + p.nick + ' atualizado.');
+    }
+    persistActive
