@@ -899,6 +899,59 @@ setInterval(function(){
   }
 }, 1000);
 </script>
+<script>
+setInterval(function(){
+  var tags = document.querySelectorAll("div, span, p, small, td");
+  for(var i = 0; i < tags.length; i++){
+    var el = tags[i];
+    if(el.children.length === 0 && el.textContent.trim().toUpperCase() === "FINALIZADO"){
+      var card = el.parentElement;
+      for(var k = 0; k < 5 && card; k++){
+        var txt = card.innerText || "";
+        if(txt.toUpperCase().indexOf("LOUD") > -1 && /\d+\s*[-:xX]\s*\d+/.test(txt)) break;
+        card = card.parentElement;
+      }
+      if(!card) continue;
+
+      var placar = 0, ladoLoud = "";
+      var linhas = card.innerText.split("\n");
+      for(var j = 0; j < linhas.length; j++){
+        var l = linhas[j].trim();
+        if(l.toUpperCase().indexOf("LOUD") > -1 && !ladoLoud){
+          ladoLoud = "ESQ";
+        }
+        var m = l.match(/^(\d+)\s*[-:xX]\s*(\d+)$/);
+        if(m){
+          var p1 = parseInt(m[1], 10), p2 = parseInt(m[2], 10);
+          var ganhou = (ladoLoud === "ESQ") ? (p1 > p2) : (p2 > p1);
+          var badge = el.parentElement.querySelector(".loud-res-badge");
+          if(!badge){
+            badge = document.createElement("div");
+            badge.className = "loud-res-badge";
+            badge.style.cssText = "font-size:10px;font-weight:800;margin-top:3px;padding:2px 6px;border-radius:3px;display:inline-block;letter-spacing:0.5px;";
+            el.insertAdjacentElement("afterend", badge);
+          }
+          if(ganhou){
+            badge.textContent = "VITÓRIA";
+            badge.style.background = "rgba(21, 255, 0, 0.15)";
+            badge.style.color = "#22c55e";
+            badge.style.border = "1px solid #22c55e";
+          } else {
+            badge.textContent = "DERROTA";
+            badge.style.background = "rgba(255, 70, 85, 0.15)";
+            badge.style.color = "#ff4655";
+            badge.style.border = "1px solid #ff4655";
+          }
+          break;
+        }
+        if(l && l.toUpperCase() !== "FINALIZADO" && l.toUpperCase() !== "VITÓRIA" && l.toUpperCase() !== "DERROTA" && l.toUpperCase().indexOf("LOUD") === -1 && !/^\d+$/.test(l) && !ladoLoud){
+          ladoLoud = "DIR";
+        }
+      }
+    }
+  }
+}, 1000);
+</script>
 
 
         
