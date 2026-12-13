@@ -953,5 +953,61 @@ setInterval(function(){
 }, 1000);
 </script>
 
+EDIÇÃO 1 — adicionar a aba "Carreira"
+Procure esta linha (dentro de <div class="nav">):
 
+  <div class="tab" id="t_events" onclick="setTab('events')">🏆 Campeonatos</div>
+
+e coloque logo DEPOIS dela:
+
+  <div class="tab" id="t_career" onclick="setTab('career')">🎮 Carreira</div>
         
+EDIÇÃO 2 — função setTab
+Procure a função setTab e troque a última linha "render();" por uma linha nova.
+
+ANTES:
+function setTab(t) {
+  curTab = t;
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('act'));
+  document.getElementById('t_'+t).classList.add('act');
+  render();
+}
+
+DEPOIS:
+function setTab(t) {
+  curTab = t;
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('act'));
+  document.getElementById('t_'+t).classList.add('act');
+  if (t === 'career' && window.renderCareerTab) renderCareerTab(); else render();
+}
+
+EDIÇÃO 3 — antes de </body>, depois do seu <script> principal, cole:
+
+<script src="career-saves.js"></script>
+<script>
+  CareerSaves.configure({
+    currency: 'BRL', // troque para 'USD' se preferir
+    // Seu save atual (LOUD) fica intocado nesta chave:
+    legacy: { storageKey: KEY, label: 'LOUD — save original', orgName: 'LOUD', tag: 'LOUD' },
+    // Times e elencos do seu gerador (S.teams):
+    getTeams: () => Object.keys(S.teams).map(k => {
+      const t = S.teams[k];
+      return {
+        id: k, name: t.name, tag: t.tag, color: t.color,
+        players: (t.players || []).map((p, i) => ({ nick: p, role: (t.roles && t.roles[i]) || 'Flex' }))
+      };
+    })
+  });
+
+  function renderCareerTab() {
+    document.getElementById('app').innerHTML =
+      '<div class="card"><div class="hdr"><span>🎮 Modo Carreira</span>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button class="btn" onclick="CareerSaves.openHub()">📁 Minhas carreiras</button>' +
+      '<button class="btn red" onclick="CareerSaves.openWizard()">➕ Nova Carreira</button></div></div>' +
+      '<div id="career-roster-panel"></div></div>';
+    CareerSaves.refresh();
+  }
+</script>
+</body>
+  
