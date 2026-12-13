@@ -1473,4 +1473,693 @@ EDIÇÃO 3 — antes de </body>, depois do seu <script> principal, cole:
       addLedger(c, 'Contrato renegociado: ' + p.nick, 0);
       toast('Contrato de ' + p.nick + ' atualizado.');
     }
-    persistActive
+    persistActive ();
+    refreshPanels();
+    closeModal();
+  }
+
+  function releasePlayer(id) {
+    const c = active; if (!c) return;
+    const p = c.roster.find(x => x.id === id); if (!p) return;
+    const cost = p.contractMonths > 0 ? p.releaseClause : 0;
+    if (cost > c.org.budget) return toast('Orçamento insuficiente para pagar a multa de ' + money(cost) + '.');
+    if (!confirm('Dispensar ' + p.nick + '? Multa rescisória a pagar: ' + money(cost))) return;
+    c.org.budget -= cost;
+    c.roster = c.roster.filter(x => x.id !== id);
+    c.market.push({ id: p.id, nick: p.nick, name: p.name, role: p.role, ovr: p.ovr, age: p.age, askingSalary: p.salary, salary: p.salary, contractMonths: 12, releaseClause: p.releaseClause, generated: false });
+    addLedger(c, 'Dispensa de ' + p.nick + ' (multa)', -cost);
+    persistActive();
+    refreshPanels();
+    toast(p.nick + ' dispensado.');
+  }
+
+  function closeMonth() {
+    const c = active; if (!c) return;
+    const total = payroll(c);
+    c.org.budget -= total;
+    addLedger(c, 'Folha salarial — mês ' + c.month, -total);
+    c.month += 1;
+    c.roster.forEach(p => { p.contractMonths -= 1; });
+    const expired = c.roster.filter(p => p.contractMonths <= 0);
+    c.roster = c.roster.filter(p => p.contractMonths > 0);
+    expired.forEach(p => {
+      c.market.push({ id: p.id, nick: p.nick, name: p.name, role: p.role, ovr: p.ovr, age: p.age, askingSalary: Math.round(p.salary * 1.1), salary: p.salary, contractMonths: 12, releaseClause: p.releaseClause, generated: false });
+      addLedger(c, 'Contrato expirado: ' + p.nick, 0);
+    });
+    persistActive();
+    refreshPanels();
+    emit('monthClosed', { career: c, payroll: total, expired });
+    toast('Mês fechado. Folha paga: ' + money(total) + (expired.length ? ' · ' + expired.length + ' contrato(s) expirado(s)' : ''));
+  }
+
+  /* ======================================================================
+   * TEMA
+   * ==================================================================== */
+  function applyTheme() {
+    const root = document.documentElement;
+    if (active) {
+      root.style.setProperty('--cs-primary', active.org.colors.primary);
+      root.style.setProperty('--cs-secondary', active.org.colors.secondary);
+    } else {
+      root.style.removeProperty('--cs-primary');
+      root.style.removeProperty('--cs-secondary');
+    }
+  }
+
+  /* ======================================================================
+   * MODAL / TOAST
+   * ==================================================================== */
+  function openModal(html, opts) {
+    opts = opts || {};
+    closeModal();
+    modalEl = document.createElement('div');
+    modalEl.className = 'cs-overlay';
+    modalEl.innerHTML = '<div class="cs-modal' + (opts.wide ? ' cs-wide' : '') + '" role="dialog" aria-modal="true">' + html + '</div>';
+    modalEl.addEventListener('mousedown', e => { if (e.target === modalEl && !opts.sticky) closeModal(); });
+    document.body.appendChild(modalEl);
+    document.body.classList.add('cs-lock');
+    return modalEl.firstElementChild;
+  }
+  function closeModal() {
+    if (modalEl) { modalEl.remove(); modalEl = null; }
+    document.body.classList.remove('cs-lock');
+  }
+  function toast(text) {
+    const t = document.createElement('div');
+    t.className = 'cs-toast';
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(() => t.classList.add('cs-show'), 10);
+    setTimeout(() => { t.classList.remove('cs-show'); setTimeout(() => t.remove(), 300); }, 3200);
+  }
+
+  /* ======================================================================
+   * HUB DE CARREIRAS
+   * ==================================================================== */
+  function openHub() { openModal('', { wide: true }); renderHub(); }
+
+  function renderHub() {
+    if (!modalEl) return;
+    const box = modalEl.firstElementChild;
+    const list = registry.careers.slice().sort((a, b) => {
+      if (a.id === registry.activeId) return -1;
+      if (b.id === registry.activeId) return 1;
+      return (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0);
+    });
+    box.innerHTML =
+      '<div class="cs-head"><h2>Minhas Carreiras</h2><button class="cs-btn cs-primary" data-cs-act="open-wizard">+ Nova Carreira</button></div>' +
+      '<div class="cs-cards">' + list.map(e => {
+        const isActive = e.id === registry.activeId;
+        const meta = e.legacy
+          ? ('Save original · ' + (e.storageKey ? 'chave: <code>' + esc(e.storageKey) + '</code>' : '<span class="cs-dim">chave não vinculada</span>'))
+          : (esc(e.region || '') + ' · Manager: ' + esc(e.managerNick) + ' · Mês ' + (e.month || 1));
+        const stats = e.legacy ? '' :
+          '<div class="cs-card-stats"><span>' + money(e.budget) + '</span><span>' + (e.rosterCount || 0) + ' jogadores</span></div>';
+        return '<article class="cs-card' + (isActive ? ' cs-active' : '') + '" style="--c1:' + esc(e.primary || '#ff4655') + ';--c2:' + esc(e.secondary || '#0f1923') + '">' +
+          '<div class="cs-card-body">' +
+          '<h3>' + esc(e.name) + (isActive ? ' <span class="cs-badge">ATIVO</span>' : '') + '</h3>' +
+          '<p class="cs-dim">' + meta + '</p>' + stats +
+          '<p class="cs-dim cs-xs">Último acesso: ' + fmtDate(e.lastPlayedAt) + '</p></div>' +
+          '<div class="cs-card-actions">' +
+          '<button class="cs-btn cs-primary" data-cs-act="open-career" data-id="' + esc(e.id) + '">' + (isActive ? 'Continuar' : 'Abrir') + '</button>' +
+          (e.legacy
+            ? '<button class="cs-btn" data-cs-act="link-legacy">Vincular chave</button>'
+            : '<button class="cs-btn" data-cs-act="rename" data-id="' + esc(e.id) + '">Renomear</button>' +
+              '<button class="cs-btn cs-danger" data-cs-act="delete" data-id="' + esc(e.id) + '">Excluir</button>') +
+          '</div></article>';
+      }).join('') + '</div>' +
+      '<div class="cs-foot"><button class="cs-btn" data-cs-act="close">Fechar</button></div>';
+  }
+
+  function openLinkLegacy() {
+    const cands = legacyCandidates();
+    const e = registry.careers.find(c => c.legacy);
+    openModal(
+      '<div class="cs-head"><h2>Vincular save da LOUD</h2></div>' +
+      '<p class="cs-dim">Escolha a chave do localStorage onde seu save atual está. O módulo <b>só guarda o nome da chave</b> — nunca lê, grava ou apaga esse dado.</p>' +
+      '<label class="cs-field"><span>Chaves encontradas</span><select id="cs-legacy-sel"><option value="">— nenhuma —</option>' +
+      cands.map(c => '<option value="' + esc(c.key) + '"' + (e && e.storageKey === c.key ? ' selected' : '') + '>' + esc(c.key) + ' (' + c.size + ' caracteres)</option>').join('') + '</select></label>' +
+      '<label class="cs-field"><span>Ou digite a chave manualmente</span><input id="cs-legacy-in" type="text" placeholder="ex.: loudCareer" value="' + esc(e && e.storageKey || '') + '"></label>' +
+      '<div class="cs-foot"><button class="cs-btn" data-cs-act="open-hub">Voltar</button><button class="cs-btn cs-primary" data-cs-act="save-legacy">Salvar</button></div>'
+    );
+    const sel = document.getElementById('cs-legacy-sel'), inp = document.getElementById('cs-legacy-in');
+    sel.addEventListener('change', () => { if (sel.value) inp.value = sel.value; });
+  }   /* ======================================================================
+   * ASSISTENTE "NOVA CARREIRA"
+   * ==================================================================== */
+  const STEP_TITLES = ['Modo', 'Organização', 'Manager', 'Elenco', 'Resumo'];
+
+  function openWizard() {
+    const t = getTeams();
+    wizard = {
+      step: 0, mode: null, teamId: null, q: '', teams: t.list, fallback: t.fallback,
+      org: { name: '', tag: '', region: 'VCT Americas', budget: 1500000, primary: '#ff4655', secondary: '#0f1923' },
+      manager: { nick: '', specialty: CFG.specialties[0].id },
+      keepRoster: true, label: ''
+    };
+    openModal('', { sticky: true, wide: true });
+    renderWizard();
+  }
+
+  function renderWizard() {
+    if (!modalEl || !wizard) return;
+    const w = wizard;
+    const dots = STEP_TITLES.map((t, i) =>
+      '<li class="' + (i === w.step ? 'cs-cur' : (i < w.step ? 'cs-done' : '')) + '"><i>' + (i + 1) + '</i><span>' + t + '</span></li>').join('');
+    modalEl.firstElementChild.innerHTML =
+      '<div class="cs-head"><h2>Nova Carreira</h2></div>' +
+      '<ol class="cs-steps">' + dots + '</ol>' +
+      '<div class="cs-body" id="cs-wiz-body">' + stepHTML() + '</div>' +
+      '<p class="cs-err" id="cs-wiz-err"></p>' +
+      '<div class="cs-foot">' +
+      '<button class="cs-btn" data-cs-act="wiz-cancel">Cancelar</button>' +
+      (w.step > 0 ? '<button class="cs-btn" data-cs-act="wiz-back">Voltar</button>' : '') +
+      (w.step < STEP_TITLES.length - 1
+        ? '<button class="cs-btn cs-primary" data-cs-act="wiz-next">Próximo</button>'
+        : '<button class="cs-btn cs-primary" data-cs-act="wiz-create">Criar carreira</button>') +
+      '</div>';
+    if (w.step === 1 && w.mode === 'existing') renderTeamList();
+  }
+
+  function stepHTML() {
+    const w = wizard;
+    if (w.step === 0) {
+      return '<p class="cs-dim">Como você quer começar?</p><div class="cs-choice">' +
+        '<button class="cs-opt' + (w.mode === 'existing' ? ' cs-sel' : '') + '" data-cs-act="wiz-mode" data-v="existing"><b>Organização existente</b><span>Assuma um time já cadastrado no gerador (LOUD, Sentinels, FNATIC…).</span></button>' +
+        '<button class="cs-opt' + (w.mode === 'scratch' ? ' cs-sel' : '') + '" data-cs-act="wiz-mode" data-v="scratch"><b>Criar do zero</b><span>Funde sua própria organização de esports.</span></button></div>';
+    }
+    if (w.step === 1) {
+      const existing = w.mode === 'existing';
+      const ro = existing ? ' readonly' : '';
+      return (existing
+        ? '<label class="cs-field"><span>Buscar organização</span><input id="cs-team-q" type="search" placeholder="Digite o nome…" value="' + esc(w.q) + '"></label>' +
+          (w.fallback ? '<p class="cs-dim cs-xs">Lista padrão: não detectei os times do seu gerador. Use <code>CareerSaves.configure({ getTeams: () => SEUS_TIMES })</code>.</p>' : '') +
+          '<div class="cs-teams" id="cs-team-list"></div>'
+        : '') +
+        '<div class="cs-grid">' +
+        '<label class="cs-field"><span>Nome da organização</span><input type="text" maxlength="30" data-w="org.name" value="' + esc(w.org.name) + '"' + ro + '></label>' +
+        '<label class="cs-field"><span>Tag (3 letras)</span><input type="text" maxlength="' + (existing ? 6 : 3) + '" data-w="org.tag" value="' + esc(w.org.tag) + '"' + ro + '></label>' +
+        '<label class="cs-field"><span>Região / Liga</span><input type="text" list="cs-regions" data-w="org.region" value="' + esc(w.org.region) + '"' + ro + '><datalist id="cs-regions">' + CFG.regions.map(r => '<option value="' + esc(r) + '">').join('') + '</datalist></label>' +
+        '<label class="cs-field"><span>Orçamento inicial</span><input type="number" min="0" step="10000" data-w="org.budget" value="' + esc(w.org.budget) + '"></label>' +
+        '<label class="cs-field"><span>Cor principal</span><input type="color" data-w="org.primary" value="' + esc(w.org.primary) + '"></label>' +
+        '<label class="cs-field"><span>Cor secundária</span><input type="color" data-w="org.secondary" value="' + esc(w.org.secondary) + '"></label>' +
+        '</div>';
+    }
+    if (w.step === 2) {
+      return '<div class="cs-grid">' +
+        '<label class="cs-field"><span>Seu nome / nick</span><input type="text" maxlength="24" data-w="manager.nick" value="' + esc(w.manager.nick) + '" placeholder="ex.: Coach Silva"></label>' +
+        '<label class="cs-field"><span>Especialidade</span><select data-w="manager.specialty" id="cs-spec">' +
+        CFG.specialties.map(s => '<option value="' + esc(s.id) + '"' + (s.id === w.manager.specialty ? ' selected' : '') + '>' + esc(s.id) + '</option>').join('') +
+        '</select></label></div><p class="cs-dim" id="cs-spec-desc">' + esc((CFG.specialties.find(s => s.id === w.manager.specialty) || {}).desc || '') + '</p>';
+    }
+    if (w.step === 3) {
+      const team = w.mode === 'existing' ? w.teams.find(t => t.id === w.teamId) : null;
+      const count = team ? team.players.length : 0;
+      if (!team || !count) {
+        return '<p>' + (team ? 'O gerador não tem elenco cadastrado para <b>' + esc(team.name) + '</b>.' : 'Organização nova começa sem jogadores.') +
+          ' Você vai começar com o <b>elenco vazio</b> e contratar pelo mercado.</p>';
+      }
+      return '<div class="cs-choice">' +
+        '<button class="cs-opt' + (w.keepRoster ? ' cs-sel' : '') + '" data-cs-act="wiz-roster" data-v="keep"><b>Manter elenco atual</b><span>' + count + ' jogadores de ' + esc(team.name) + '.</span></button>' +
+        '<button class="cs-opt' + (!w.keepRoster ? ' cs-sel' : '') + '" data-cs-act="wiz-roster" data-v="empty"><b>Elenco vazio</b><span>Comece do zero e contrate no mercado.</span></button></div>' +
+        (w.keepRoster ? '<ul class="cs-mini">' + team.players.map(p => '<li><b>' + esc(p.nick) + '</b> <span class="cs-dim">' + esc(p.role) + '</span></li>').join('') + '</ul>' : '');
+    }
+    const team = w.mode === 'existing' ? w.teams.find(t => t.id === w.teamId) : null;
+    const keeps = team && w.keepRoster && team.players.length;
+    return '<label class="cs-field"><span>Nome do save</span><input type="text" maxlength="60" data-w="label" placeholder="' + esc(w.org.name + ' — ' + w.manager.nick) + '" value="' + esc(w.label) + '"></label>' +
+      '<ul class="cs-sum">' +
+      '<li><span>Organização</span><b>' + esc(w.org.name) + ' [' + esc(w.org.tag) + ']</b></li>' +
+      '<li><span>Região</span><b>' + esc(w.org.region) + '</b></li>' +
+      '<li><span>Orçamento</span><b>' + money(w.org.budget) + '</b></li>' +
+      '<li><span>Manager</span><b>' + esc(w.manager.nick) + ' (' + esc(w.manager.specialty) + ')</b></li>' +
+      '<li><span>Elenco</span><b>' + (keeps ? team.players.length + ' jogadores' : 'Vazio — contratar no mercado') + '</b></li></ul>' +
+      '<p class="cs-dim cs-xs">Este save é independente: não altera nem mistura com a carreira da LOUD.</p>';
+  }
+
+  function renderTeamList() {
+    const host = document.getElementById('cs-team-list'); if (!host) return;
+    const q = wizard.q.trim().toLowerCase();
+    const items = wizard.teams.filter(t => !q || t.name.toLowerCase().indexOf(q) >= 0 || t.tag.toLowerCase().indexOf(q) >= 0);
+    host.innerHTML = items.length ? items.map(t =>
+      '<button type="button" class="cs-team' + (t.id === wizard.teamId ? ' cs-sel' : '') + '" data-cs-act="wiz-team" data-id="' + esc(t.id) + '">' +
+      '<i style="background:' + esc(t.primary) + '"></i><b>' + esc(t.name) + '</b><span class="cs-dim">' + esc(t.tag) + (t.region ? ' · ' + esc(t.region) : '') + '</span></button>').join('')
+      : '<p class="cs-dim">Nenhuma organização encontrada.</p>';
+  }
+
+  function validateStep() {
+    const w = wizard;
+    if (w.step === 0 && !w.mode) return 'Escolha como deseja começar.';
+    if (w.step === 1) {
+      if (w.mode === 'existing' && !w.teamId) return 'Selecione uma organização.';
+      if (w.mode === 'scratch') {
+        if (w.org.name.trim().length < 2) return 'Informe o nome da organização (mín. 2 caracteres).';
+        if (!/^[A-Za-z]{3}$/.test(w.org.tag.trim())) return 'A tag precisa ter exatamente 3 letras.';
+        if (!w.org.region.trim()) return 'Informe a região/liga.';
+      }
+      if (!Number.isFinite(w.org.budget) || w.org.budget < 0) return 'Informe um orçamento válido (≥ 0).';
+    }
+    if (w.step === 2 && w.manager.nick.trim().length < 2) return 'Informe seu nome/nick (mín. 2 caracteres).';
+    return '';
+  }
+
+  function wizNext() {
+    const err = validateStep();
+    const box = document.getElementById('cs-wiz-err');
+    if (err) { if (box) box.textContent = err; return; }
+    wizard.step += 1;
+    if (wizard.step === 3 && wizard.mode === 'scratch') wizard.keepRoster = false;
+    renderWizard();
+  }
+
+  function selectTeam(id) {
+    const t = wizard.teams.find(x => x.id === id); if (!t) return;
+    wizard.teamId = id;
+    wizard.org.name = t.name; wizard.org.tag = t.tag; wizard.org.region = t.region || wizard.org.region;
+    wizard.org.primary = t.primary; wizard.org.secondary = t.secondary;
+    if (t.budget != null) wizard.org.budget = t.budget;
+    wizard.keepRoster = t.players.length > 0;
+    renderWizard();
+    const q = document.getElementById('cs-team-q'); if (q) q.value = wizard.q;
+  }
+
+  function setPath(obj, path, value) {
+    const parts = path.split('.');
+    let o = obj;
+    for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+    o[parts[parts.length - 1]] = value;
+  }    /* ======================================================================
+   * PAINEL ELENCO / CONTRATOS
+   * ==================================================================== */
+  const PANEL_SELECTOR = '#career-roster-panel';
+  const ROLE_CLASS = { Duelista: 'r0', Iniciador: 'r1', Controlador: 'r2', Sentinela: 'r3', Flex: 'r4', IGL: 'r5' };
+
+  function emptyPanel(text) {
+    return '<section class="cs-panel"><p class="cs-dim">' + text + '</p>' +
+      '<button class="cs-btn cs-primary" data-career-action="hub">Abrir carreiras</button> ' +
+      '<button class="cs-btn" data-career-action="new">+ Nova Carreira</button></section>';
+  }
+
+  function rosterHTML() {
+    if (!registry) return '';
+    const e = activeEntry();
+    if (!e) return emptyPanel('Nenhuma carreira ativa.');
+    if (e.legacy) return emptyPanel('Carreira original (' + esc(e.orgName) + ') ativa — as abas Partidas, Geral, Times e Campeonatos usam este save.');
+    const c = active; if (!c) return emptyPanel('Não foi possível carregar o save.');
+    const pay = payroll(c);
+    const runway = pay > 0 ? Math.floor(c.org.budget / pay) + ' meses' : '∞';
+    const roles = CFG.roles;
+    const sorted = c.roster.slice().sort((a, b) => roles.indexOf(a.role) - roles.indexOf(b.role));
+
+    return '<section class="cs-panel" style="--cs-primary:' + esc(c.org.colors.primary) + ';--cs-secondary:' + esc(c.org.colors.secondary) + '">' +
+      '<header class="cs-panel-head"><div><h3>' + esc(c.org.name) + ' <span class="cs-tag">' + esc(c.org.tag) + '</span></h3>' +
+      '<small class="cs-dim">' + esc(c.org.region) + ' · Manager: ' + esc(c.manager.nick) + ' (' + esc(c.manager.specialty) + ') · Mês ' + c.month + '</small></div>' +
+      '<div class="cs-stats">' +
+      '<div><span>Orçamento</span><b class="' + (c.org.budget < 0 ? 'cs-neg' : '') + '">' + money(c.org.budget) + '</b></div>' +
+      '<div><span>Folha mensal</span><b>' + money(pay) + '</b></div>' +
+      '<div><span>Fôlego</span><b>' + runway + '</b></div></div></header>' +
+      '<div class="cs-actions">' +
+      '<button class="cs-btn cs-primary" data-cs-act="open-market">+ Contratar (mercado)</button>' +
+      '<button class="cs-btn" data-cs-act="close-month">Fechar mês (pagar folha)</button>' +
+      '<button class="cs-btn" data-career-action="hub">Trocar de carreira</button></div>' +
+      '<div class="cs-roster">' + (sorted.length ? sorted.map(p =>
+        '<div class="cs-player' + (p.contractMonths <= 3 ? ' cs-expiring' : '') + '">' +
+        '<div class="cs-p-main"><b>' + esc(p.nick) + '</b><small class="cs-dim">' + esc(p.name || '') + (p.ovr != null ? ' · OVR ' + p.ovr : '') + '</small></div>' +
+        '<span class="cs-role ' + (ROLE_CLASS[p.role] || 'r4') + '">' + esc(p.role) + '</span>' +
+        '<div class="cs-p-f"><span>Salário</span><b>' + money(p.salary) + '/mês</b></div>' +
+        '<div class="cs-p-f"><span>Contrato</span><b>' + p.contractMonths + ' ' + (p.contractMonths === 1 ? 'mês' : 'meses') + '</b></div>' +
+        '<div class="cs-p-f"><span>Multa</span><b>' + money(p.releaseClause) + '</b></div>' +
+        '<div class="cs-p-act"><button class="cs-btn cs-sm" data-cs-act="negotiate" data-id="' + esc(p.id) + '">Negociar</button>' +
+        '<button class="cs-btn cs-sm cs-danger" data-cs-act="release" data-id="' + esc(p.id) + '">Dispensar</button></div></div>').join('')
+        : '<p class="cs-dim">Elenco vazio. Use <b>+ Contratar</b> para montar seu time.</p>') + '</div>' +
+      '<details class="cs-ledger"><summary>Movimentações financeiras</summary><ul>' +
+      c.ledger.slice(0, 15).map(l => '<li><span>M' + l.month + ' · ' + esc(l.desc) + '</span><b class="' + (l.amount < 0 ? 'cs-neg' : '') + '">' + (l.amount ? money(l.amount) : '—') + '</b></li>').join('') +
+      '</ul></details></section>';
+  }
+
+  function refreshPanels() {
+    const html = rosterHTML();
+    document.querySelectorAll(PANEL_SELECTOR + ', .cs-roster-host').forEach(el => { el.innerHTML = html; });
+  }
+
+  function openRoster() {
+    openModal('<div class="cs-head"><h2>Elenco / Contratos</h2><button class="cs-btn" data-cs-act="close">Fechar</button></div><div class="cs-roster-host"></div>', { wide: true });
+    refreshPanels();
+  }
+
+  /* ---- mercado ---- */
+  function openMarket() {
+    const c = active; if (!c) return;
+    const rows = c.market.map(p =>
+      '<div class="cs-player"><div class="cs-p-main"><b>' + esc(p.nick) + '</b><small class="cs-dim">' + esc(p.name || '') + (p.age ? ' ' + p.age + ' anos' : '') + (p.ovr != null ? ' · OVR ' + p.ovr : '') + '</small></div>' +
+      '<span class="cs-role ' + (ROLE_CLASS[p.role] || 'r4') + '">' + esc(p.role) + '</span>' +
+      '<div class="cs-p-f"><span>Pede</span><b>' + money(p.askingSalary) + '/mês</b></div>' +
+      '<div class="cs-p-act"><button class="cs-btn cs-sm cs-primary" data-cs-act="market-sign" data-id="' + esc(p.id) + '">Negociar</button></div></div>').join('');
+    openModal(
+      '<div class="cs-head"><h2>Mercado de jogadores</h2><span class="cs-dim">Caixa: ' + money(c.org.budget) + '</span></div>' +
+      '<div class="cs-actions"><button class="cs-btn" data-cs-act="custom-player">+ Jogador personalizado</button>' +
+      '<button class="cs-btn" data-cs-act="refresh-market">Atualizar mercado</button></div>' +
+      '<div class="cs-roster cs-scroll">' + (rows || '<p class="cs-dim">Mercado vazio.</p>') + '</div>' +
+      '<div class="cs-foot"><button class="cs-btn" data-cs-act="open-roster">Voltar ao elenco</button></div>', { wide: true });
+  }
+
+  function openCustomPlayer() {
+    openModal(
+      '<div class="cs-head"><h2>Jogador personalizado</h2></div>' +
+      '<form id="cs-custom-form"><div class="cs-grid">' +
+      '<label class="cs-field"><span>Nick</span><input name="nick" required maxlength="20"></label>' +
+      '<label class="cs-field"><span>Nome real (opcional)</span><input name="name" maxlength="40"></label>' +
+      '<label class="cs-field"><span>Função</span><select name="role">' + CFG.roles.map(r => '<option>' + r + '</option>').join('') + '</select></label>' +
+      '<label class="cs-field"><span>OVR (opcional)</span><input name="ovr" type="number" min="1" max="99"></label>' +
+      '<label class="cs-field"><span>Salário pedido (mensal)</span><input name="ask" type="number" min="1" step="100" required value="10000"></label></div>' +
+      '<div class="cs-foot"><button type="button" class="cs-btn" data-cs-act="open-market">Voltar</button><button class="cs-btn cs-primary">Seguir para negociação</button></div></form>');
+    document.getElementById('cs-custom-form').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const f = ev.target, c = active; if (!c) return;
+      const ask = Math.max(100, Math.round(Number(f.ask.value) || 0));
+      const p = {
+        id: uid(), nick: f.nick.value.trim(), name: f.name.value.trim(), role: f.role.value,
+        ovr: f.ovr.value ? Number(f.ovr.value) : null, age: null,
+        askingSalary: ask, salary: ask, contractMonths: 12, releaseClause: ask * 6, generated: false
+      };
+      if (!p.nick) return;
+      c.market.push(p);
+      persistActive();
+      openContractModal({ kind: 'new', player: p });
+    });
+  }
+
+  /* ---- modal de contrato / negociação ---- */
+  function openContractModal(ctx) {
+    const c = active; if (!c) return;
+    const p = ctx.player, isNew = ctx.kind === 'new';
+    const base = {
+      salary: isNew ? p.askingSalary : p.salary,
+      months: isNew ? 12 : p.contractMonths,
+      clause: isNew ? p.askingSalary * 6 : p.releaseClause
+    };
+    openModal(
+      '<div class="cs-head"><h2>' + (isNew ? 'Contratar' : 'Negociar') + ' — ' + esc(p.nick) + '</h2></div>' +
+      '<p class="cs-dim">Pedido do jogador: <b>' + money(p.askingSalary) + '/mês</b>' + (p.ovr != null ? ' · OVR ' + p.ovr : '') + '</p>' +
+      '<form id="cs-contract-form"><div class="cs-grid">' +
+      '<label class="cs-field"><span>Função</span><select name="role">' + CFG.roles.map(r => '<option' + (r === p.role ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></label>' +
+      '<label class="cs-field"><span>Salário mensal</span><input name="salary" type="number" min="1" step="100" value="' + base.salary + '"></label>' +
+      '<label class="cs-field"><span>Tempo de contrato (meses)</span><input name="months" type="number" min="1" max="60" step="1" value="' + base.months + '"></label>' +
+      '<label class="cs-field"><span>Multa rescisória</span><input name="clause" type="number" min="0" step="1000" value="' + base.clause + '"></label></div>' +
+      '<label class="cs-check"><input type="checkbox" name="free"> Modo livre (sem negociação — o jogador aceita qualquer proposta)</label>' +
+      '<ul class="cs-sum" id="cs-preview"></ul>' +
+      '<div class="cs-msg" id="cs-neg-msg"></div>' +
+      '<div class="cs-foot"><button type="button" class="cs-btn" data-cs-act="' + (isNew ? 'open-market' : 'open-roster') + '">Cancelar</button>' +
+      '<button class="cs-btn cs-primary">Propor contrato</button></div></form>');
+
+    const form = document.getElementById('cs-contract-form');
+    const read = () => ({
+      role: form.role.value, salary: Number(form.salary.value), months: Number(form.months.value),
+      clause: Number(form.clause.value), free: form.free.checked
+    });
+    const preview = () => {
+      const f = read();
+      const salary = Math.max(0, f.salary || 0);
+      const fee = isNew ? salary * CFG.signingFeeMonths : 0;
+      const newPay = payroll(c) - (isNew ? 0 : p.salary) + salary;
+      document.getElementById('cs-preview').innerHTML =
+        (isNew ? '<li><span>Luvas (' + CFG.signingFeeMonths + ' mês)</span><b>' + money(fee) + '</b></li>' : '') +
+        '<li><span>Folha mensal após acordo</span><b>' + money(newPay) + '</b></li>' +
+        '<li><span>Orçamento após luvas</span><b class="' + (c.org.budget - fee < 0 ? 'cs-neg' : '') + '">' + money(c.org.budget - fee) + '</b></li>' +
+        '<li><span>Custo total do contrato</span><b>' + money(salary * (f.months || 0)) + '</b></li>';
+    };
+    form.addEventListener('input', preview);
+    form.addEventListener('submit', ev => { ev.preventDefault(); submitContract(ctx, read()); });
+    preview();
+  }    /* ======================================================================
+   * AÇÕES (delegação de cliques)
+   * ==================================================================== */
+  document.addEventListener('click', function (ev) {
+    const ext = ev.target.closest('[data-career-action]');
+    if (ext) {
+      const a = ext.getAttribute('data-career-action');
+      if (a === 'hub') openHub();
+      else if (a === 'new') openWizard();
+      else if (a === 'roster') openRoster();
+      return;
+    }
+    const el = ev.target.closest('[data-cs-act]');
+    if (!el) return;
+    const act = el.getAttribute('data-cs-act'), id = el.getAttribute('data-id');
+    const w = wizard;
+
+    switch (act) {
+      case 'close': closeModal(); break;
+      case 'open-hub': openHub(); break;
+      case 'open-wizard': openWizard(); break;
+      case 'open-roster': openRoster(); break;
+      case 'open-career': closeModal(); openCareer(id); break;
+      case 'rename': renameCareer(id); break;
+      case 'delete': deleteCareer(id); break;
+      case 'link-legacy': openLinkLegacy(); break;
+      case 'save-legacy': {
+        const key = (document.getElementById('cs-legacy-in').value || '').trim();
+        const e = registry.careers.find(c => c.legacy);
+        if (e) { e.storageKey = key || null; writeRegistry(); }
+        openHub(); toast(key ? 'Chave vinculada: ' + key : 'Vínculo removido.');
+        break;
+      }
+
+      /* assistente */
+      case 'wiz-cancel': closeModal(); wizard = null; break;
+      case 'wiz-back': if (w && w.step > 0) { w.step -= 1; renderWizard(); } break;
+      case 'wiz-next': if (w) wizNext(); break;
+      case 'wiz-mode':
+        if (w) {
+          w.mode = el.getAttribute('data-v');
+          if (w.mode === 'scratch') { w.teamId = null; w.keepRoster = false; w.org.name = ''; w.org.tag = ''; }
+          renderWizard();
+        }
+        break;
+      case 'wiz-team': if (w) selectTeam(id); break;
+      case 'wiz-roster': if (w) { w.keepRoster = el.getAttribute('data-v') === 'keep'; renderWizard(); } break;
+      case 'wiz-create': if (w) createCareerFromWizard(); break;
+
+      /* elenco / mercado */
+      case 'open-market': openMarket(); break;
+      case 'custom-player': openCustomPlayer(); break;
+      case 'refresh-market':
+        if (active) { active.market = genMarket(active.market, active.roster); persistActive(); openMarket(); }
+        break;
+      case 'market-sign': {
+        const p = active && active.market.find(m => m.id === id);
+        if (p) openContractModal({ kind: 'new', player: p });
+        break;
+      }
+      case 'negotiate': {
+        const p = active && active.roster.find(r => r.id === id);
+        if (p) openContractModal({ kind: 'renew', player: p });
+        break;
+      }
+      case 'release': releasePlayer(id); break;
+      case 'close-month': if (confirm('Fechar o mês e pagar a folha salarial?')) closeMonth(); break;
+      case 'accept-counter': {
+        const f = document.getElementById('cs-contract-form');
+        if (f) {
+          f.salary.value = el.getAttribute('data-salary');
+          f.dispatchEvent(new Event('input', { bubbles: true }));
+          const m = document.getElementById('cs-neg-msg');
+          m.className = 'cs-msg cs-ok'; m.textContent = 'Salário ajustado. Clique em "Propor contrato" para fechar.';
+        }
+        break;
+      }
+    }
+  });
+
+  document.addEventListener('input', function (ev) {
+    const t = ev.target;
+    if (!wizard) return;
+    if (t.id === 'cs-team-q') { wizard.q = t.value; renderTeamList(); return; }
+    const path = t.getAttribute && t.getAttribute('data-w');
+    if (!path) return;
+    let v = t.value;
+    if (t.type === 'number') v = t.value === '' ? NaN : Number(t.value);
+    if (path === 'org.tag' && wizard.mode === 'scratch') {
+      v = String(v).replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 3);
+      t.value = v;
+    }
+    setPath(wizard, path, v);
+    if (path === 'manager.specialty') {
+      const d = document.getElementById('cs-spec-desc');
+      if (d) d.textContent = (CFG.specialties.find(s => s.id === v) || {}).desc || '';
+    }
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && modalEl && !wizard) closeModal();
+  });
+
+  /* ======================================================================
+   * ESTILOS
+   * ==================================================================== */
+  const CSS = `
+.cs-lock{overflow:hidden}
+.cs-overlay{position:fixed;inset:0;background:rgba(5,7,12,.75);display:flex;align-items:center;justify-content:center;z-index:99990;padding:12px}
+.cs-modal{background:#121722;color:#e8ecf3;border:1px solid #2a3245;border-radius:14px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:18px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.cs-modal.cs-wide{width:min(860px,100%)}
+.cs-modal *,.cs-panel *{box-sizing:border-box}
+.cs-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.cs-head h2{margin:0;font-size:20px}
+.cs-dim{color:#8f9bb3}.cs-xs{font-size:12px}
+.cs-btn{background:#1d2535;color:#e8ecf3;border:1px solid #33405a;border-radius:9px;padding:9px 14px;cursor:pointer;font:inherit}
+.cs-btn:hover{background:#26304a}
+.cs-btn.cs-primary{background:var(--cs-primary,#ff4655);border-color:var(--cs-primary,#ff4655);color:#fff;font-weight:600}
+.cs-btn.cs-primary:hover{filter:brightness(1.1)}
+.cs-btn.cs-danger{border-color:#7a2d3a;color:#ff8b9a}
+.cs-btn.cs-sm{padding:6px 10px;font-size:12.5px}
+.cs-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+.cs-cards{display:grid;gap:10px}
+.cs-card{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #2a3245;border-left:6px solid var(--c1);border-radius:12px;padding:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 10%,#121722),#121722)}
+.cs-card.cs-active{border-color:var(--c1);box-shadow:0 0 0 1px var(--c1) inset}
+.cs-card h3{margin:0 0 2px;font-size:16px}
+.cs-card p{margin:2px 0}
+.cs-card-stats{display:flex;gap:12px;font-weight:600;margin-top:4px}
+.cs-card-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cs-badge{font-size:10px;background:var(--c1);color:#fff;border-radius:6px;padding:2px 6px;vertical-align:middle}
+.cs-steps{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 14px;overflow:auto}
+.cs-steps li{display:flex;align-items:center;gap:6px;color:#6b7893;font-size:12.5px;white-space:nowrap}
+.cs-steps i{font-style:normal;width:22px;height:22px;border-radius:50%;border:1px solid #33405a;display:grid;place-items:center;font-size:11px}
+.cs-steps li.cs-cur{color:#fff}.cs-steps li.cs-cur i{background:var(--cs-primary,#ff4655);border-color:var(--cs-primary,#ff4655)}
+.cs-steps li.cs-done i{background:#243049}
+.cs-choice{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.cs-opt{text-align:left;background:#1a2132;border:1px solid #2f3b55;border-radius:12px;padding:14px;color:inherit;cursor:pointer;font:inherit;display:flex;flex-direction:column;gap:4px}
+.cs-opt span{color:#8f9bb3;font-size:13px}
+.cs-opt.cs-sel,.cs-team.cs-sel{border-color:var(--cs-primary,#ff4655);box-shadow:0 0 0 1px var(--cs-primary,#ff4655) inset}
+.cs-teams{display:grid;gap:6px;max-height:210px;overflow:auto;margin:6px 0 12px}
+.cs-team{display:flex;align-items:center;gap:8px;background:#1a2132;border:1px solid #2f3b55;border-radius:9px;padding:8px 10px;color:inherit;cursor:pointer;font:inherit;text-align:left}
+.cs-team i{width:10px;height:22px;border-radius:3px;flex:none}
+.cs-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.cs-field{display:flex;flex-direction:column;gap:4px}
+.cs-field>span{font-size:12px;color:#8f9bb3}
+.cs-field input,.cs-field select{background:#0d121b;color:#e8ecf3;border:1px solid #2f3b55;border-radius:8px;padding:9px;font:inherit;width:100%}
+.cs-field input[type=color]{padding:2px;height:38px}
+.cs-field input[readonly]{opacity:.65}
+.cs-check{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:13px}
+.cs-sum{list-style:none;margin:12px 0;padding:0;display:grid;gap:4px}
+.cs-sum li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #263048;padding:4px 0}
+.cs-sum li span{color:#8f9bb3}
+.cs-mini{list-style:none;padding:0;margin:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px}
+.cs-err{color:#ff8b9a;min-height:18px;margin:8px 0 0}
+.cs-msg{margin-top:8px;border-radius:8px;padding:0}
+.cs-msg:not(:empty){padding:9px 11px}
+.cs-msg.cs-bad{background:#3a1820;color:#ffb3bd}.cs-msg.cs-warn{background:#3a3016;color:#ffe08a}.cs-msg.cs-ok{background:#16352a;color:#9be8c2}
+.cs-panel{background:#121722;color:#e8ecf3;border:1px solid #2a3245;border-top:4px solid var(--cs-primary,#ff4655);border-radius:12px;padding:14px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.cs-panel-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.cs-panel-head h3{margin:0}
+.cs-tag{font-size:11px;background:var(--cs-primary,#ff4655);color:#fff;border-radius:6px;padding:2px 6px;vertical-align:middle}
+.cs-stats{display:flex;gap:14px;flex-wrap:wrap}
+.cs-stats div{display:flex;flex-direction:column}.cs-stats span{font-size:11px;color:#8f9bb3}.cs-stats b{font-size:16px}
+.cs-neg{color:#ff8b9a}
+.cs-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.cs-roster{display:grid;gap:8px}.cs-scroll{max-height:55vh;overflow:auto}
+.cs-player{display:grid;grid-template-columns:minmax(120px,1.3fr) auto repeat(3,minmax(90px,1fr)) auto;gap:10px;align-items:center;background:#1a2132;border:1px solid #2a3550;border-radius:10px;padding:10px}
+.cs-player.cs-expiring{border-color:#8a6d1f}
+.cs-p-main{display:flex;flex-direction:column}
+.cs-p-f{display:flex;flex-direction:column}.cs-p-f span{font-size:11px;color:#8f9bb3}
+.cs-p-act{display:flex;gap:6px}
+.cs-role{font-size:12px;border-radius:999px;padding:3px 10px;background:#2a3550;text-align:center}
+.cs-role.r0{background:#5b2330}.cs-role.r1{background:#1f4a5b}.cs-role.r2{background:#3b2a63}.cs-role.r3{background:#24523a}.cs-role.r4{background:#4a4a2a}.cs-role.r5{background:#5b4220}
+.cs-ledger{margin-top:12px}.cs-ledger ul{list-style:none;padding:0;margin:8px 0 0}
+.cs-ledger li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #263048;font-size:13px}
+.cs-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1d2535;color:#fff;border:1px solid #33405a;border-radius:10px;padding:10px 16px;opacity:0;transition:.25s;z-index:99999;max-width:90vw;font:14px system-ui,sans-serif}
+.cs-toast.cs-show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:640px){
+  .cs-player{grid-template-columns:1fr 1fr}
+  .cs-p-main{grid-column:1/-1}.cs-p-act{grid-column:1/-1}
+}`;
+
+  function injectCSS() {
+    if (document.getElementById('cs-style')) return;
+    const s = document.createElement('style');
+    s.id = 'cs-style';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  /* ======================================================================
+   * INIT / API PÚBLICA
+   * ==================================================================== */
+  function init() {
+    if (inited) return;
+    inited = true;
+    injectCSS();
+    loadRegistry();
+    const e = activeEntry();
+    if (e && !e.legacy) {
+      active = read(K.career(e.id), null);
+      if (!active) { registry.activeId = null; writeRegistry(); }
+    } else if (!e) {
+      registry.activeId = null;
+    }
+    // Sem carreira ativa: o padrão é o save original (LOUD)
+    if (!activeEntry()) {
+      const lg = registry.careers.find(c => c.legacy);
+      if (lg) { registry.activeId = lg.id; writeRegistry(); }
+    }
+    applyTheme();
+    refreshPanels();
+    setTimeout(emitChange, 0);   // dá tempo de você registrar CareerSaves.on('change', ...)
+  }
+
+  function configure(opts) {
+    opts = opts || {};
+    if (opts.legacy) Object.assign(CFG.legacy, opts.legacy);
+    const rest = Object.assign({}, opts); delete rest.legacy;
+    Object.assign(CFG, rest);
+    if (registry) { ensureLegacy(registry); writeRegistry(); }
+  }
+
+  global.CareerSaves = {
+    configure, on, init,
+    openHub, openWizard, openRoster,
+    open: openCareer,
+    list: () => registry ? registry.careers.slice() : [],
+    getActiveEntry: activeEntry,
+    getActiveCareer: () => active,
+    save: persistActive,
+    closeMonth,
+    refresh: refreshPanels,
+    legacyKey: () => { const e = registry && registry.careers.find(c => c.legacy); return e ? e.storageKey : null; }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+})(window); </script>
+<script>
+  CareerSaves.configure({
+    currency: 'BRL',
+    legacy: { storageKey: KEY, label: 'LOUD — save original', orgName: 'LOUD', tag: 'LOUD' },
+    getTeams: () => Object.keys(S.teams).map(k => {
+      const t = S.teams[k];
+      return {
+        id: k, name: t.name, tag: t.tag, color: t.color,
+        players: (t.players || []).map((p, i) => ({ nick: p, role: (t.roles && t.roles[i]) || 'Flex' }))
+      };
+    })
+  });
+
+  function renderCareerTab() {
+    document.getElementById('app').innerHTML =
+      '<div class="card"><div class="hdr"><span>🎮 Modo Carreira</span>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button class="btn" onclick="CareerSaves.openHub()">📁 Minhas carreiras</button>' +
+      '<button class="btn red" onclick="CareerSaves.openWizard()">➕ Nova Carreira</button></div></div>' +
+      '<div id="career-roster-panel"></div></div>';
+    CareerSaves.refresh();
+  }
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
