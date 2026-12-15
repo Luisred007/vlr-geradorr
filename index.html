@@ -662,19 +662,16 @@ render();
 })();
 </script>
 <!-- FIM DO SISTEMA DE POSIÇÕES -->
-<script>
 
-// ===== CAMPEONATOS NOVOS =====
+<script>
+// ===== 2 CAMPEONATOS NOVOS =====
 const CAMPS = {
   rb: 'Red Bull Home Ground 2026',
-  kickoff: 'VCT Kickoff 2027',
-  masters: 'Masters',
-  ewc: 'EWC',
-  sencity: 'Sencity',
-  fxwc: 'FXWC'
+  c2: 'VCT Americas 2027',   // troque o nome aqui
+  c3: 'Champions 2027'       // troque o nome aqui
 };
 let filterCamp = 'rb';
-const campDe = m => CAMPS[m.camp] ? m.camp : 'rb';
+const campDe = m => m.camp || 'rb';
 
 // mostra só as partidas de um campeonato
 function soCamp(id, fn) {
@@ -733,8 +730,7 @@ const renderAntigo = render;
 render = function () {
   if (curTab !== 'events') return renderAntigo();
   soCamp('rb', renderAntigo);
-  const novos = Object.keys(CAMPS).filter(id => id !== 'rb').map(cardCamp).join('');
-  document.getElementById('app').insertAdjacentHTML('beforeend', novos);
+  document.getElementById('app').insertAdjacentHTML('beforeend', cardCamp('c2') + cardCamp('c3'));
 };
 
 openNewMatch = function (camp = filterCamp) {
@@ -774,7 +770,7 @@ function criarPartida() {
 }
 
 render();
-</script>
+                                     </script>
 
 </body>
 </html>
