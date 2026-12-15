@@ -662,3 +662,114 @@ render();
 })();
 </script>
 <!-- FIM DO SISTEMA DE POSIÇÕES -->
+<script>
+// ===== 2 CAMPEONATOS NOVOS =====
+const CAMPS = {
+  rb: 'Red Bull Home Ground 2026',
+  c2: 'VCT Americas 2027',   // troque o nome aqui
+  c3: 'Champions 2027'       // troque o nome aqui
+};
+let filterCamp = 'rb';
+const campDe = m => m.camp || 'rb';
+
+// mostra só as partidas de um campeonato
+function soCamp(id, fn) {
+  const todas = S.matches, salvar = save;
+  S.matches = todas.filter(m => campDe(m) === id);
+  save = () => {};
+  try { return fn(); } finally { S.matches = todas; save = salvar; }
+}
+
+const opcoes = (obj, sel) => Object.entries(obj)
+  .map(([v, n]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${n}</option>`).join('');
+
+const renderMatchesAntigo = renderMatches;
+renderMatches = function () {
+  return soCamp(filterCamp, () => {
+    if (!S.matches.some(m => m.id === selMatch)) {
+      selMatch = S.matches[0] ? S.matches[0].id : null;
+      selMap = 'all';
+    }
+    return renderMatchesAntigo().replace(/<span>🏆[^<]*<\/span>/,
+      `<select onchange="filterCamp=this.value;filterStage='ALL';render()">${opcoes(CAMPS, filterCamp)}</select>`);
+  });
+};
+
+function abrirPartida(id) {
+  filterCamp = campDe(S.matches.find(m => m.id === id));
+  filterStage = 'ALL'; selMatch = id; selMap = 'all';
+  setTab('matches');
+}
+
+function cardCamp(id) {
+  const ms = S.matches.filter(m => campDe(m) === id);
+  const tab = {};
+  ms.filter(m => m.status === 'Finalizado').forEach(m => {
+    const {wA, wB} = getSeriesScore(m);
+    [[m.teamA, wA, wB], [m.teamB, wB, wA]].forEach(([t, pro, con]) => {
+      tab[t] = tab[t] || {v: 0, d: 0, s: 0};
+      if (pro > con) tab[t].v++; else if (con > pro) tab[t].d++;
+      tab[t].s += pro - con;
+    });
+  });
+  const classif = Object.entries(tab)
+    .sort((a, b) => b[1].v - a[1].v || b[1].s - a[1].s)
+    .map(([t, x], i) => `<div class="mcard mrow"><span>${i + 1}. ${teamBadge(t)}</span><b>${x.v}V - ${x.d}D (saldo ${x.s})</b></div>`).join('');
+  const jogos = ms.map(m => {
+    const {wA, wB} = getSeriesScore(m);
+    return `<div class="mcard mrow" onclick="abrirPartida('${m.id}')"><span class="badge">${m.stage} • ${m.format}</span><span>${teamBadge(m.teamA)} ${wA} : ${wB} ${teamBadge(m.teamB)}</span></div>`;
+  }).join('');
+  return `<div class="card">
+    <div class="hdr"><span>🏆 ${CAMPS[id]}</span><button class="btn red" onclick="openNewMatch('${id}')">➕ Nova Partida</button></div>
+    ${classif}${jogos || '<p style="color:#8b9bb4">Nenhuma partida ainda.</p>'}
+  </div>`;
+}
+
+const renderAntigo = render;
+render = function () {
+  if (curTab !== 'events') return renderAntigo();
+  soCamp('rb', renderAntigo);
+  document.getElementById('app').insertAdjacentHTML('beforeend', cardCamp('c2') + cardCamp('c3'));
+};
+
+openNewMatch = function (camp = filterCamp) {
+  const times = Object.fromEntries(Object.entries(S.teams).map(([id, t]) => [id, t.name]));
+  const ids = Object.keys(times);
+  const campo = (titulo, id, html) => `<p style="margin:8px 0 3px">${titulo}</p><select id="${id}" style="width:100%">${html}</select>`;
+  document.body.insertAdjacentHTML('beforeend', `
+  <div id="nModal" style="position:fixed;inset:0;background:#000c;z-index:50;padding:16px;overflow:auto">
+    <div class="card" style="max-width:420px;margin:30px auto">
+      <div class="hdr">Nova Partida</div>
+      ${campo('Campeonato', 'nCamp', opcoes(CAMPS, camp))}
+      ${campo('Time A', 'nA', opcoes(times, ids[0]))}
+      ${campo('Time B', 'nB', opcoes(times, ids[1]))}
+      ${campo('Fase', 'nFase', '<option>Fase de Grupos</option><option>Playoffs</option>')}
+      ${campo('Formato', 'nFmt', '<option>MD1</option><option selected>MD3</option><option>MD5</option>')}
+      <div style="display:flex;gap:6px;margin-top:12px">
+        <button class="btn grn" onclick="criarPartida()">Criar</button>
+        <button class="btn" onclick="document.getElementById('nModal').remove()">Cancelar</button>
+      </div>
+    </div>
+  </div>`);
+};
+
+function criarPartida() {
+  const v = id => document.getElementById(id).value;
+  if (v('nA') === v('nB')) return alert('Escolha dois times diferentes.');
+  const zeros = () => Array.from({length: 5}, () => Array(10).fill(0));
+  const m = {
+    id: 'm_' + Date.now(), camp: v('nCamp'), stage: v('nFase'), format: v('nFmt'),
+    teamA: v('nA'), teamB: v('nB'), status: 'Agendado',
+    maps: [{name: 'Haven', sA: 0, sB: 0, a: zeros(), b: zeros()}]
+  };
+  S.matches.push(m);
+  save();
+  document.getElementById('nModal').remove();
+  abrirPartida(m.id);
+}
+
+render();
+    </script>
+
+</body>
+</html>
