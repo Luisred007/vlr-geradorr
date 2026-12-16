@@ -775,3 +775,113 @@ render();
 
 </body>
 </html>
+
+<script>
+/* ===== CAMPEONATOS (colar antes de </body>) ===== */
+const CAMPS = ['Red Bull Home Ground 2026','VCT Kickoff 2027','Masters','EWC','Sencity','FXWC'];
+const CAMP_ANTIGO = CAMPS[0]; // partidas que já existiam ficam neste
+let campFiltro = 'ALL';
+
+const campDe = m => m.camp || CAMP_ANTIGO;
+
+/* filtro por campeonato na aba Partidas */
+const renderMatchesOriginal = renderMatches;
+renderMatches = function () {
+  const todas = S.matches;
+  const visiveis = campFiltro === 'ALL' ? todas : todas.filter(m => campDe(m) === campFiltro);
+  const lista = visiveis.filter(m => filterStage === 'ALL' || m.stage === filterStage);
+  if (lista.length && !lista.some(m => m.id === selMatch)) { selMatch = lista[0].id; selMap = 'all'; }
+
+  S.matches = lista;
+  let h;
+  try { h = renderMatchesOriginal(); } finally { S.matches = todas; }
+
+  const seletor = `<select onchange="campFiltro=this.value;selMap='all';render()">
+    <option value="ALL">🏆 Todos os campeonatos</option>
+    ${CAMPS.map(c => `<option value="${c}" ${campFiltro === c ? 'selected' : ''}>🏆 ${c}</option>`).join('')}
+  </select>`;
+  h = h.replace('<span>🏆 Red Bull Home Ground 2026</span>', seletor);
+  if (!lista.length) h += `<div class="card">Nenhuma partida aqui ainda. Toque em ➕ Nova Partida.</div>`;
+  return h;
+};
+
+/* janela de + Nova Partida */
+openNewMatch = function (camp) {
+  fecharNovaPartida();
+  const campSel = camp || (campFiltro !== 'ALL' ? campFiltro : 'Masters');
+  const times = sel => Object.keys(S.teams).map(id =>
+    `<option value="${id}" ${id === sel ? 'selected' : ''}>${S.teams[id].name}</option>`).join('');
+  const ids = Object.keys(S.teams);
+  const d = document.createElement('div');
+  d.id = 'novaPartida';
+  d.style.cssText = 'position:fixed;inset:0;background:#000c;z-index:100;display:flex;align-items:center;justify-content:center;padding:12px';
+  const linha = (titulo, campo) => `<div style="margin-bottom:8px"><div style="color:#8b9bb4;margin-bottom:3px">${titulo}</div>${campo}</div>`;
+  d.innerHTML = `<div class="card" style="width:100%;max-width:380px;max-height:100%;overflow:auto">
+    <div class="hdr">➕ Nova Partida</div>
+    ${linha('Campeonato', `<select id="npCamp" style="width:100%">${CAMPS.map(c => `<option ${c === campSel ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
+    ${linha('Time A', `<select id="npA" style="width:100%">${times(S.teams.LOUD ? 'LOUD' : ids[0])}</select>`)}
+    ${linha('Time B', `<select id="npB" style="width:100%">${times(S.teams.SEN ? 'SEN' : ids[1])}</select>`)}
+    ${linha('Fase', `<select id="npFase" style="width:100%"><option>Fase de Grupos</option><option>Playoffs</option></select>`)}
+    ${linha('Formato', `<select id="npFmt" style="width:100%"><option>MD1</option><option selected>MD3</option><option>MD5</option></select>`)}
+    <div style="display:flex;gap:6px;justify-content:flex-end">
+      <button class="btn" onclick="fecharNovaPartida()">Cancelar</button>
+      <button class="btn red" onclick="criarPartida()">Criar partida</button>
+    </div>
+  </div>`;
+  document.body.appendChild(d);
+};
+
+function fecharNovaPartida() {
+  const d = document.getElementById('novaPartida');
+  if (d) d.remove();
+}
+
+function criarPartida() {
+  const v = id => document.getElementById(id).value;
+  const teamA = v('npA'), teamB = v('npB');
+  if (teamA === teamB) { alert('Escolha dois times diferentes.'); return; }
+  const zeros = () => Array.from({length: 5}, () => Array(10).fill(0));
+  const nomes = ['Haven', 'Bind', 'Ascent', 'Split', 'Lotus'];
+  const total = {MD1: 1, MD3: 3, MD5: 5}[v('npFmt')];
+  const nova = {
+    id: 'm_' + Date.now(), camp: v('npCamp'), stage: v('npFase'), format: v('npFmt'),
+    teamA, teamB, status: 'Agendado',
+    maps: nomes.slice(0, total).map(name => ({name, sA: 0, sB: 0, a: zeros(), b: zeros()}))
+  };
+  S.matches.unshift(nova);
+  campFiltro = nova.camp; filterStage = 'ALL'; selMatch = nova.id; selMap = 'all';
+  save();
+  fecharNovaPartida();
+  setTab('matches');
+}
+
+function verCamp(i) { campFiltro = CAMPS[i]; filterStage = 'ALL'; selMap = 'all'; setTab('matches'); }
+
+/* lista na aba Campeonatos + nome do campeonato em cada partida */
+const renderOriginal = render;
+render = function () {
+  renderOriginal();
+  const app = document.getElementById('app');
+  if (curTab === 'events') {
+    app.insertAdjacentHTML('beforeend', `<div class="card"><div class="hdr">🏆 Meus campeonatos</div>
+      ${CAMPS.map((c, i) => `<div class="mcard" style="cursor:default"><div class="mrow" style="flex-wrap:wrap">
+        <div><b>${c}</b> <span style="color:#8b9bb4">• ${S.matches.filter(m => campDe(m) === c).length} partida(s)</span></div>
+        <div style="display:flex;gap:5px">
+          <button class="btn" onclick="verCamp(${i})">Ver partidas</button>
+          <button class="btn red" onclick="openNewMatch(CAMPS[${i}])">➕ Partida</button>
+        </div></div></div>`).join('')}
+    </div>`);
+  }
+  if (curTab === 'matches') {
+    const lista = S.matches.filter(m => (campFiltro === 'ALL' || campDe(m) === campFiltro) && (filterStage === 'ALL' || m.stage === filterStage));
+    app.querySelectorAll('.mcard').forEach((card, i) => {
+      if (lista[i]) card.insertAdjacentHTML('afterbegin', `<div style="font-size:10px;color:#fbbf24;font-weight:800;margin-bottom:4px">${campDe(lista[i])}</div>`);
+    });
+  }
+};
+render();
+</script>
+
+
+</body>
+</html>
