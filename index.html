@@ -669,6 +669,9 @@ const CAMPS = {
   rb: 'Red Bull Home Ground 2026',
   c2: 'VCT Americas 2027',   // troque o nome aqui
   c3: 'Champions 2027'       // troque o nome aqui
+  c4: 'Sencity Classic',
+  c5: 'FXWC',
+  c6: 'EWC'
 };
 let filterCamp = 'rb';
 const campDe = m => m.camp || 'rb';
@@ -958,85 +961,5 @@ var POOL=['Haven','Ascent','Split','Lotus','Bind','Abyss','Icebox'];
 var sv=document.getElementById('svStatus');
 if(sv) sv.insertAdjacentHTML('beforebegin','<span class="sv" style="margin-right:4px">Sencity ✔</span>');
 
-// adiciona Sencity Classic no filtro de fases e troca o título quando filtrado
-var _rm=window.renderMatches;
-window.renderMatches=function(){
-  var h=_rm();
-  h=h.replace('<option value="Fase de Grupos"','<option value="'+SC+'"'+(filterStage===SC?' selected':'')+'>'+SC+'</option><option value="Fase de Grupos"');
-  if(filterStage===SC) h=h.replace('Red Bull Home Ground 2026',SC);
-  return h;
-};
 
-function teamOpts(sel){
-  return Object.keys(S.teams).map(function(k){
-    return '<option value="'+k+'"'+(k===sel?' selected':'')+'>'+S.teams[k].name+'</option>';
-  }).join('');
-}
 
-window.scClose=function(){
-  var e=document.getElementById('scModal');
-  if(e) e.remove();
-};
-
-// substitui o botão "➕ Nova Partida"
-window.openNewMatch=function(preA,preB){
-  window.scClose();
-  var keys=Object.keys(S.teams);
-  var a=preA||keys[0], b=preB||keys[1];
-  var evSel=(filterStage==='Playoffs'||filterStage==='Fase de Grupos')?filterStage:SC;
-  var html=
-  '<div id="scModal" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:100;display:flex;align-items:center;justify-content:center;padding:12px">'+
-    '<div class="card" style="width:100%;max-width:420px;margin:0">'+
-      '<div class="hdr"><span>➕ Nova Partida</span><button class="btn" onclick="scClose()">✖</button></div>'+
-      '<div style="display:grid;gap:8px">'+
-        '<label>Campeonato<br><select id="scEv" style="width:100%">'+
-          '<option value="Sencity Classic"'+(evSel===SC?' selected':'')+'>Sencity Classic</option>'+
-          '<option value="Fase de Grupos"'+(evSel==='Fase de Grupos'?' selected':'')+'>Red Bull Home Ground — Fase de Grupos</option>'+
-          '<option value="Playoffs"'+(evSel==='Playoffs'?' selected':'')+'>Red Bull Home Ground — Playoffs</option>'+
-        '</select></label>'+
-        '<label>Time A<br><select id="scA" style="width:100%">'+teamOpts(a)+'</select></label>'+
-        '<label>Time B<br><select id="scB" style="width:100%">'+teamOpts(b)+'</select></label>'+
-        '<label>Formato<br><select id="scF" style="width:100%"><option>MD1</option><option selected>MD3</option><option>MD5</option></select></label>'+
-        '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
-          '<button class="btn" onclick="scAddTeam()">➕ Novo time</button>'+
-          '<button class="btn grn" onclick="scCreate()">✔ Criar partida</button>'+
-        '</div>'+
-      '</div>'+
-    '</div>'+
-  '</div>';
-  document.body.insertAdjacentHTML('beforeend',html);
-};
-
-window.scAddTeam=function(){
-  var curA=document.getElementById('scA').value, curB=document.getElementById('scB').value;
-  var tag=(prompt('Sigla do time (ex: ABC):')||'').trim().toUpperCase();
-  if(!tag) return;
-  if(S.teams[tag]){ alert('Já existe um time com essa sigla.'); return; }
-  var name=(prompt('Nome do time:')||tag).trim();
-  var pl=(prompt('5 jogadores separados por vírgula:')||'').split(',').map(function(x){return x.trim();}).filter(Boolean);
-  while(pl.length<5) pl.push('Player'+(pl.length+1));
-  S.teams[tag]={tag:tag,name:name,color:'#8b9bb4',players:pl.slice(0,5)};
-  save();
-  window.openNewMatch(curA,tag);
-};
-
-window.scCreate=function(){
-  var ev=document.getElementById('scEv').value;
-  var a=document.getElementById('scA').value;
-  var b=document.getElementById('scB').value;
-  var f=document.getElementById('scF').value;
-  if(a===b){ alert('Escolha dois times diferentes.'); return; }
-  var n=f==='MD1'?1:(f==='MD3'?3:5);
-  var zero=function(){var r=[];for(var i=0;i<5;i++)r.push([0,0,0,0,0,0,0,0,0,0]);return r;};
-  var maps=[];
-  for(var i=0;i<n;i++) maps.push({name:POOL[i],sA:0,sB:0,a:zero(),b:zero()});
-  var id='m_'+Date.now();
-  S.matches.push({id:id,stage:ev,format:f,teamA:a,teamB:b,status:'Agendado',maps:maps});
-  selMatch=id; selMap='all'; filterStage=ev;
-  save(); window.scClose(); render();
-};
-
-}catch(e){ alert('Erro no código Sencity: '+e.message); }
-})();
-</script>
-  
