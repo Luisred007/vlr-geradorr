@@ -24,6 +24,8 @@ body{background:#0f1923;color:#ece8e1;font-size:13px;padding-bottom:40px}
 .b-po{background:#f59e0b22;color:#fbbf24;border:1px solid #f59e0b55}
 .b-ag{background:#3b82f622;color:#60a5fa;border:1px solid #3b82f655}
 .b-fn{background:#22c55e22;color:#4ade80;border:1px solid #22c55e55}
+.b-vit{background:#22c55e33;color:#4ade80;border:1px solid #22c55e88}
+.b-der{background:#ef444433;color:#f87171;border:1px solid #ef444488}
 .mtabs{display:flex;gap:5px;overflow-x:auto;margin:8px 0}
 .mtab{padding:6px 10px;background:#16202a;border:1px solid #2b3847;border-radius:4px;font-weight:700;color:#8b9bb4;cursor:pointer;white-space:nowrap}
 .mtab.act{background:#ff4655;color:#fff;border-color:#ff4655}
@@ -87,7 +89,17 @@ function setTab(t) {
   render();
 }
 
-function getSeriesScore(m) {
+function getSeriesScore(m)
+function resultBadge(m){
+  if(!m || m.status!=='Finalizado') return '';
+  if(m.teamA!=='LOUD' && m.teamB!=='LOUD') return '';
+  const sc = getSeriesScore(m);
+  const gan = m.teamA==='LOUD' ? sc.wA : sc.wB;
+  const per = m.teamA==='LOUD' ? sc.wB : sc.wA;
+  if(gan>per) return '<div style="margin-top:5px"><span class="badge b-vit">Vitória</span></div>';
+  if(gan<per) return '<div style="margin-top:5px"><span class="badge b-der">Derrota</span></div>';
+  return '';}
+{
   let wA = 0, wB = 0;
   m.maps.forEach(mp => {
     if(mp.sA > mp.sB) wA++;
@@ -140,6 +152,7 @@ function renderMatches() {
     h += `<div class="mcard ${active}" onclick="selMatch='${m.id}';selMap='all';render()">
       <div class="mrow">
         <div>${stBadge} ${statusBadge}</div>
+        ${resultBadge(m)}
         <div style="font-size:15px;font-weight:900">${teamBadge(m.teamA)} &nbsp; ${sc.wA} : ${sc.wB} &nbsp; ${teamBadge(m.teamB)}</div>
       </div>
     </div>`;
