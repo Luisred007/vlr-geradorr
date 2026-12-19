@@ -948,285 +948,95 @@ textarea{width:100%;height:80px;background:#0f1923;color:#fff;border:1px solid #
 <div class="box" id="app"></div>
 
 <script>
-
 <script>
-  alert('Sencity carregou!');
-/* ========== SENCITY CLASSIC ========== */
-const SC = 'Sencity Classic';
-let scForm = false;
-const SC_POOL = ['Haven','Ascent','Split','Lotus','Bind','Abyss','Icebox'];
+(function(){
+try{
+var SC='Sencity Classic';
+var POOL=['Haven','Ascent','Split','Lotus','Bind','Abyss','Icebox'];
 
-// cria a aba
-document.querySelector('.nav').insertAdjacentHTML('beforeend',
-  `<div class="tab" id="t_sencity" onclick="setTab('sencity')">🏙️ Sencity Classic</div>`);
+// selo verde no topo para confirmar que carregou
+var sv=document.getElementById('svStatus');
+if(sv) sv.insertAdjacentHTML('beforebegin','<span class="sv" style="margin-right:4px">Sencity ✔</span>');
 
-// intercepta o render
-const _render0 = render;
-render = function(){
-  if(curTab === 'sencity'){
-    document.getElementById('app').innerHTML = renderSencity();
-    return;
-  }
-  if(curTab === 'matches'){
-    // esconde jogos da Sencity da aba Partidas (Red Bull)
-    const all = S.matches;
-    S.matches = all.filter(m => m.stage !== SC);
-    try { _render0(); } finally { S.matches = all; }
-    return;
-  }
-  _render0();
+// adiciona Sencity Classic no filtro de fases e troca o título quando filtrado
+var _rm=window.renderMatches;
+window.renderMatches=function(){
+  var h=_rm();
+  h=h.replace('<option value="Fase de Grupos"','<option value="'+SC+'"'+(filterStage===SC?' selected':'')+'>'+SC+'</option><option value="Fase de Grupos"');
+  if(filterStage===SC) h=h.replace('Red Bull Home Ground 2026',SC);
+  return h;
 };
 
-function scTeamOpts(sel){
-  return Object.keys(S.teams).map(k =>
-    `<option value="${k}" ${k===sel?'selected':''}>${S.teams[k].name}</option>`).join('');
+function teamOpts(sel){
+  return Object.keys(S.teams).map(function(k){
+    return '<option value="'+k+'"'+(k===sel?' selected':'')+'>'+S.teams[k].name+'</option>';
+  }).join('');
 }
 
-function scToggleForm(){ scForm = !scForm; render(); }
+window.scClose=function(){
+  var e=document.getElementById('scModal');
+  if(e) e.remove();
+};
 
-function scNewMatch(){
-  const a = document.getElementById('scA').value;
-  const b = document.getElementById('scB').value;
-  const f = document.getElementById('scF').value;
-  if(a === b){ alert('Escolha dois times diferentes.'); return; }
-  const n = f==='MD1' ? 1 : f==='MD3' ? 3 : 5;
-  const zero = () => [0,1,2,3,4].map(() => [0,0,0,0,0,0,0,0,0,0]);
-  const maps = [];
-  for(let i=0;i<n;i++) maps.push({name:SC_POOL[i], sA:0, sB:0, a:zero(), b:zero()});
-  const id = 'm_sc_' + Date.now();
-  S.matches.push({id, stage:SC, format:f, teamA:a, teamB:b, status:'Agendado', maps});
-  selMatch = id; selMap = 'all'; scForm = false;
-  save(); render();
-}
+// substitui o botão "➕ Nova Partida"
+window.openNewMatch=function(preA,preB){
+  window.scClose();
+  var keys=Object.keys(S.teams);
+  var a=preA||keys[0], b=preB||keys[1];
+  var evSel=(filterStage==='Playoffs'||filterStage==='Fase de Grupos')?filterStage:SC;
+  var html=
+  '<div id="scModal" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:100;display:flex;align-items:center;justify-content:center;padding:12px">'+
+    '<div class="card" style="width:100%;max-width:420px;margin:0">'+
+      '<div class="hdr"><span>➕ Nova Partida</span><button class="btn" onclick="scClose()">✖</button></div>'+
+      '<div style="display:grid;gap:8px">'+
+        '<label>Campeonato<br><select id="scEv" style="width:100%">'+
+          '<option value="Sencity Classic"'+(evSel===SC?' selected':'')+'>Sencity Classic</option>'+
+          '<option value="Fase de Grupos"'+(evSel==='Fase de Grupos'?' selected':'')+'>Red Bull Home Ground — Fase de Grupos</option>'+
+          '<option value="Playoffs"'+(evSel==='Playoffs'?' selected':'')+'>Red Bull Home Ground — Playoffs</option>'+
+        '</select></label>'+
+        '<label>Time A<br><select id="scA" style="width:100%">'+teamOpts(a)+'</select></label>'+
+        '<label>Time B<br><select id="scB" style="width:100%">'+teamOpts(b)+'</select></label>'+
+        '<label>Formato<br><select id="scF" style="width:100%"><option>MD1</option><option selected>MD3</option><option>MD5</option></select></label>'+
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+          '<button class="btn" onclick="scAddTeam()">➕ Novo time</button>'+
+          '<button class="btn grn" onclick="scCreate()">✔ Criar partida</button>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>';
+  document.body.insertAdjacentHTML('beforeend',html);
+};
 
-function scDel(){
-  const m = S.matches.find(x => x.id === selMatch);
-  if(!m || m.stage !== SC) return;
-  if(!confirm('Excluir esta partida da Sencity Classic?')) return;
-  S.matches = S.matches.filter(x => x.id !== selMatch);
-  selMap = 'all'; save(); render();
-}
-
-function scAddTeam(){
-  const tag = (prompt('Sigla do time (ex: ABC):') || '').trim().toUpperCase();
+window.scAddTeam=function(){
+  var curA=document.getElementById('scA').value, curB=document.getElementById('scB').value;
+  var tag=(prompt('Sigla do time (ex: ABC):')||'').trim().toUpperCase();
   if(!tag) return;
   if(S.teams[tag]){ alert('Já existe um time com essa sigla.'); return; }
-  const name = (prompt('Nome do time:') || tag).trim();
-  const pl = (prompt('5 jogadores separados por vírgula:') || '').split(',').map(x=>x.trim()).filter(Boolean);
-  while(pl.length < 5) pl.push('Player' + (pl.length+1));
-  S.teams[tag] = {tag, name, color:'#8b9bb4', players:pl.slice(0,5)};
-  save(); render();
-}
+  var name=(prompt('Nome do time:')||tag).trim();
+  var pl=(prompt('5 jogadores separados por vírgula:')||'').split(',').map(function(x){return x.trim();}).filter(Boolean);
+  while(pl.length<5) pl.push('Player'+(pl.length+1));
+  S.teams[tag]={tag:tag,name:name,color:'#8b9bb4',players:pl.slice(0,5)};
+  save();
+  window.openNewMatch(curA,tag);
+};
 
-function renderSencity(){
-  const list = S.matches.filter(m => m.stage === SC);
+window.scCreate=function(){
+  var ev=document.getElementById('scEv').value;
+  var a=document.getElementById('scA').value;
+  var b=document.getElementById('scB').value;
+  var f=document.getElementById('scF').value;
+  if(a===b){ alert('Escolha dois times diferentes.'); return; }
+  var n=f==='MD1'?1:(f==='MD3'?3:5);
+  var zero=function(){var r=[];for(var i=0;i<5;i++)r.push([0,0,0,0,0,0,0,0,0,0]);return r;};
+  var maps=[];
+  for(var i=0;i<n;i++) maps.push({name:POOL[i],sA:0,sB:0,a:zero(),b:zero()});
+  var id='m_'+Date.now();
+  S.matches.push({id:id,stage:ev,format:f,teamA:a,teamB:b,status:'Agendado',maps:maps});
+  selMatch=id; selMap='all'; filterStage=ev;
+  save(); window.scClose(); render();
+};
 
-  let bar = `<div class="card"><div class="hdr"><span>🏙️ ${SC}</span>
-    <div style="display:flex;gap:5px;flex-wrap:wrap">
-      <button class="btn" onclick="scAddTeam()">➕ Time</button>
-      ${list.length ? `<button class="btn" onclick="scDel()">🗑️ Excluir partida</button>` : ''}
-      <button class="btn red" onclick="scToggleForm()">➕ Nova Partida</button>
-    </div></div>`;
-  if(scForm){
-    const keys = Object.keys(S.teams);
-    bar += `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-      <select id="scA">${scTeamOpts(keys[0])}</select> <b>vs</b>
-      <select id="scB">${scTeamOpts(keys[1])}</select>
-      <select id="scF"><option>MD1</option><option selected>MD3</option><option>MD5</option></select>
-      <button class="btn grn" onclick="scNewMatch()">✔ Criar</button>
-    </div>`;
-  }
-  bar += `</div>`;
-
-  if(!list.length){
-    return bar + `<div class="card" style="color:#8b9bb4">Nenhuma partida ainda. Clique em "Nova Partida" para adicionar o primeiro jogo da ${SC}.</div>`;
-  }
-
-  if(!list.find(m => m.id === selMatch)){ selMatch = list[0].id; selMap = 'all'; }
-
-  const prev = filterStage;
-  filterStage = SC;
-  let html = renderMatches();
-  filterStage = prev;
-
-  html = html
-    .replace('Red Bull Home Ground 2026', SC)
-    .replace(/<select onchange="filterStage=this\.value;render\(\)">[\s\S]*?<\/select>/, '')
-    .replace(/<button class="btn red" onclick="openNewMatch\(\)">[^<]*<\/button>/, '');
-
-  return bar + html;
-}
-
-render();
+}catch(e){ alert('Erro no código Sencity: '+e.message); }
+})();
 </script>
-  <h1 style="color:red;background:#fff">TESTE 123</h1>
-const KEY = 'vlr_gerador_v15_data';
-const DEF = {"teams":{"FOX":{"tag":"FOX","name":"FOX E-SPORTS 1.1","color":"#ff6a00","fox":1,"roles":["Duelista","Sentinela Flex","Iniciador","Controlador IGL","Iniciador Flex"],"players":["Sato","Aspec","TRENT","KiNgg","Riskz"]},"LOUD":{"tag":"LOUD","name":"LOUD 1.1","color":"#11ff00","roles":["Duelista","Iniciador","Controlador","Sentinela","Flex"],"players":["Tkzin","K0smic","Basic","Cortezia","JuanZx"]},"SEN":{"tag":"SEN","name":"Sentinels","color":"#ce0037","players":["johnqt","brawk","keiko","OXY","canezerra"]},"100T":{"tag":"100T","name":"100 Thieves","color":"#ea3323","players":["Asuna","bang","Cryo","Timotino","vora"]},"SRB":{"tag":"SRB","name":"Shopify Rebellion Black","color":"#00c2ff","players":["bdog","moose","paincakes","v1c","zander"]},"ZETA":{"tag":"ZETA","name":"ZETA DIVISION","color":"#c8ff00","players":["Absol","eKo","KEN","SyouTa","yatsuka"]},"ENY":{"tag":"ENY","name":"ENVY","color":"#5865f2","players":["yay","Marved","FNS","crashies","Victor"]},"NRG":{"tag":"NRG","name":"NRG","color":"#ffffff","players":["mada","s0m","Ethan","skuba","Verno"]},"MIBR":{"tag":"MIBR","name":"MIBR","color":"#0057ff","players":["aspas","zekken","Less","artzin","nzr"]},"FUR":{"tag":"FUR","name":"FURIA","color":"#ffffff","players":["mwzera","havoc","khalil","heat","raafa"]},"KRU":{"tag":"KRU","name":"KR\u00dc Esports","color":"#ff1684","players":["saadhak","keznit","Mazino","Melser","Shyy"]},"LEV":{"tag":"LEV","name":"Leviat\u00e1n","color":"#00a8e8","players":["tex","C0M","nataNk","Demon1","spikeziN"]},"C9":{"tag":"C9","name":"Cloud9","color":"#00aeef","players":["Xeppaa","Zellsis","v1c","penny","moose"]},"EG":{"tag":"EG","name":"Evil Geniuses","color":"#1e3a8a","players":["dgzin","NaturE","Derrek","supamen","icy"]},"FNC":{"tag":"FNC","name":"Fnatic","color":"#ff5900","players":["valyn","Cloud","kaajak","marteen","Minny"]},"T1":{"tag":"T1","name":"T1","color":"#e2012d","players":["iZu","BuZz","stax","Meteor","Sylvan"]},"YFP":{"tag":"YFP","name":"YFP Gaming","color":"#f59e0b","players":["jakee","stellar","penny","fiziq","bones"]}},"matches":[{"id":"m_po_loud_eny","stage":"Playoffs","format":"MD1","teamA":"LOUD","teamB":"ENY","status":"Agendado","maps":[{"name":"Haven","sA":0,"sB":0,"a":[[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0]],"b":[[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0,0,0]]}]},{"id":"m_loud_sen","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"SEN","status":"Finalizado","maps":[{"name":"Abyss","sA":12,"sB":14,"a":[[1.18,248,23,19,4,73,162,29,5,3],[0.96,192,17,19,9,77,126,24,2,2],[0.92,184,16,18,11,73,118,22,1,3],[1.05,212,19,17,5,77,138,28,3,2],[0.88,175,15,20,7,69,114,21,2,3]],"b":[[1.08,218,20,18,8,77,142,26,2,2],[0.95,188,17,18,10,73,122,23,1,3],[1.22,256,24,18,5,77,168,31,5,3],[1.14,234,21,17,4,81,152,30,4,3],[0.86,168,15,19,6,69,110,20,1,3]]},{"name":"Haven","sA":19,"sB":17,"a":[[1.24,264,33,26,6,75,172,31,7,5],[1.06,214,26,25,14,78,139,26,3,3],[0.98,196,24,24,16,75,127,24,2,3],[1.12,228,28,24,8,78,148,29,4,3],[0.94,188,22,27,11,72,122,22,2,4]],"b":[[1.02,206,25,27,12,75,134,25,3,3],[0.96,192,23,26,15,75,125,22,2,4],[1.18,248,31,26,7,78,161,30,6,5],[1.15,241,30,27,6,75,157,29,5,4],[0.89,176,21,27,9,69,114,21,2,2]]},{"name":"Ascent","sA":13,"sB":15,"a":[[1.12,236,23,21,5,71,153,28,5,4],[0.94,186,18,20,10,75,121,23,2,3],[0.91,179,17,20,12,71,116,21,1,3],[1.08,219,21,19,6,75,142,27,3,2],[0.85,168,16,21,8,68,109,20,2,3]],"b":[[1.1,224,22,19,9,79,146,26,2,2],[0.98,194,19,19,11,75,126,24,2,3],[1.25,262,26,19,5,79,170,32,6,3],[1.16,238,23,18,4,79,155,29,4,3],[0.88,172,16,20,7,71,112,21,1,2]]}]},{"id":"m_loud_100t","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"100T","status":"Finalizado","maps":[{"name":"Split","sA":13,"sB":10,"a":[[1.28,268,22,15,4,78,174,30,5,2],[1.15,232,19,14,11,83,151,27,2,2],[1.04,206,17,14,12,78,134,24,1,1],[1.18,242,20,14,5,83,157,30,3,1],[0.98,192,15,16,8,74,125,23,2,3]],"b":[[1.06,218,18,19,5,70,142,25,4,3],[0.88,176,14,18,9,65,114,21,1,2],[1.02,208,17,18,4,70,135,28,3,3],[0.84,168,13,19,6,65,109,20,1,3],[0.79,156,11,19,7,61,101,19,1,2]]},{"name":"Lotus","sA":13,"sB":9,"a":[[1.32,276,22,14,5,82,179,32,6,2],[1.19,241,19,13,12,86,157,28,2,1],[1.06,210,17,13,13,82,137,25,1,2],[1.21,248,20,13,6,82,161,31,3,1],[1.01,198,15,15,9,77,129,24,2,2]],"b":[[1.04,212,17,18,4,68,138,24,3,3],[0.86,172,13,18,8,64,112,20,1,3],[0.99,202,16,19,4,68,131,27,2,3],[0.82,164,12,19,5,64,107,19,1,3],[0.76,150,10,19,6,59,98,18,1,2]]}]},{"id":"m_loud_srb","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"SRB","status":"Finalizado","maps":[{"name":"Bind","sA":9,"sB":13,"a":[[1.04,216,17,18,3,68,140,26,4,3],[0.89,180,14,17,8,68,117,22,1,2],[0.84,168,13,17,9,64,109,20,1,3],[0.96,196,15,16,4,73,127,25,2,2],[0.78,154,12,18,6,59,100,19,1,3]],"b":[[1.26,262,21,14,4,82,170,30,5,2],[1.08,218,17,14,9,77,142,25,2,2],[1.02,204,16,14,10,77,133,24,1,2],[1.18,242,19,13,5,82,157,29,3,1],[0.95,188,13,16,7,73,122,22,2,2]]},{"name":"Haven","sA":14,"sB":12,"a":[[1.24,258,24,18,5,77,168,30,5,3],[1.08,218,20,17,12,81,142,26,2,2],[1.01,202,18,17,13,77,131,23,1,2],[1.16,238,22,16,6,81,155,29,4,2],[0.94,186,17,19,8,73,121,22,2,3]],"b":[[1.12,228,21,20,4,73,148,27,4,3],[0.96,192,17,20,10,69,125,23,2,3],[0.92,184,16,20,11,69,120,22,1,2],[1.06,214,19,19,5,73,139,26,3,2],[0.84,166,14,22,7,65,108,20,2,2]]},{"name":"Ascent","sA":13,"sB":6,"a":[[1.42,294,21,11,4,84,191,34,5,1],[1.24,248,17,10,11,89,161,29,2,1],[1.14,224,15,10,12,84,146,26,1,1],[1.28,258,18,10,5,84,168,32,3,1],[1.08,210,14,12,8,79,137,25,2,2]],"b":[[0.92,188,13,17,3,58,122,22,3,3],[0.78,156,10,17,6,53,101,19,1,2],[0.74,148,10,17,7,53,96,18,1,3],[0.84,170,11,17,4,58,111,21,1,3],[0.68,136,9,17,5,47,88,17,0,2]]}]},{"id":"m_loud_zeta","stage":"Fase de Grupos","format":"MD3","teamA":"LOUD","teamB":"ZETA","status":"Finalizado","maps":[{"name":"Abyss","sA":13,"sB":8,"a":[[1.36,282,21,13,4,81,183,33,5,2],[1.18,236,18,12,11,86,153,28,2,1],[1.08,214,16,12,12,81,139,25,1,2],[1.22,246,19,12,5,81,160,31,3,1],[1.02,202,15,14,8,76,131,24,2,2]],"b":[[0.98,202,15,18,3,67,131,24,3,3],[0.84,170,12,18,7,62,111,20,1,2],[0.8,162,12,18,8,62,105,19,1,3],[0.9,184,13,17,4,67,120,22,2,3],[0.74,148,11,18,6,57,96,18,1,2]]},{"name":"Split","sA":13,"sB":7,"a":[[1.4,290,21,12,5,85,189,34,6,2],[1.2,242,17,11,11,85,157,29,2,1],[1.1,218,16,11,12,80,142,26,1,1],[1.26,254,18,11,6,85,165,31,3,1],[1.04,206,15,13,8,80,134,24,2,2]],"b":[[0.94,194,14,17,3,65,126,23,3,3],[0.8,162,11,17,6,60,105,19,1,2],[0.76,154,11,18,7,55,100,18,1,3],[0.86,176,12,17,4,60,114,21,1,3],[0.7,142,10,18,5,55,92,17,1,3]]}]}]};
-let S = JSON.parse(localStorage.getItem(KEY) || 'null') || JSON.parse(JSON.stringify(DEF));
-let curTab = 'matches', selMatch = S.matches[0].id, selMap = 'all', filterTeam = 'ALL', filterStage = 'ALL';
-
-function save() {
-  localStorage.setItem(KEY, JSON.stringify(S));
-  const el = document.getElementById('svStatus');
-  if(el) { el.textContent = '💾 Salvando...'; setTimeout(()=> el.textContent = '💾 Salvo automático', 400); }
-}
-
-function foxLogo() {
-  return `<svg width="20" height="20" viewBox="0 0 64 64" style="vertical-align:middle"><polygon points="10,8 24,22 14,34" fill="#ea580c"/><polygon points="54,8 40,22 50,34" fill="#c2410c"/><polygon points="14,34 32,20 50,34 32,58" fill="#f97316"/><polygon points="14,34 32,42 32,58" fill="#fb923c"/><polygon points="50,34 32,42 32,58" fill="#ea580c"/><polygon points="24,46 32,42 40,46 32,58" fill="#fff7ed"/><polygon points="29,52 35,52 32,57" fill="#1e293b"/></svg>`;
-}
-
-function teamBadge(id) {
-  const t = S.teams[id] || {tag:id, color:'#94a3b8'};
-  return t.fox ? `${foxLogo()} <b style="color:${t.color}">${t.tag}</b>` : `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${t.color};margin-right:4px"></span><b>${t.tag}</b>`;
-}
-
-function setTab(t) {
-  curTab = t;
-  document.querySelectorAll('.tab').forEach(e => e.classList.remove('act'));
-  document.getElementById('t_'+t).classList.add('act');
-  render();
-}
-
-function getSeriesScore(m) {
-  let wA = 0, wB = 0;
-  m.maps.forEach(mp => {
-    if(mp.sA > mp.sB) wA++;
-    else if(mp.sB > mp.sA) wB++;
-  });
-  return {wA, wB};
-}
-
-function calcAllMaps(m) {
-  const res = {a:[], b:[]};
-  for(let i=0;i<5;i++) {
-    ['a','b'].forEach(side => {
-      let r=0,acs=0,k=0,d=0,a=0,kast=0,adr=0,hs=0,fk=0,fd=0,cnt=0;
-      m.maps.forEach(mp => {
-        const st = mp[side][i];
-        if(st && (st[2]>0 || st[3]>0 || mp.sA>0 || mp.sB>0)) {
-          r+=+st[0]; acs+=+st[1]; k+=+st[2]; d+=+st[3]; a+=+st[4];
-          kast+=+st[5]; adr+=+st[6]; hs+=+st[7]; fk+=+st[8]; fd+=+st[9]; cnt++;
-        }
-      });
-      res[side].push(cnt ? [
-        (r/cnt).toFixed(2), Math.round(acs/cnt), k, d, a,
-        Math.round(kast/cnt), Math.round(adr/cnt), Math.round(hs/cnt), fk, fd
-      ] : ['0.00',0,0,0,0,0,0,0,0,0]);
-    });
-  }
-  return res;
-}
-
-function renderMatches() {
-  const list = S.matches.filter(m => filterStage==='ALL' || m.stage===filterStage);
-  let h = `<div class="card">
-    <div class="hdr">
-      <span>🏆 Red Bull Home Ground 2026</span>
-      <div style="display:flex;gap:5px;flex-wrap:wrap">
-        <select onchange="filterStage=this.value;render()">
-          <option value="ALL" ${filterStage==='ALL'?'selected':''}>Todas Fases</option>
-          <option value="Playoffs" ${filterStage==='Playoffs'?'selected':''}>Playoffs</option>
-          <option value="Fase de Grupos" ${filterStage==='Fase de Grupos'?'selected':''}>Fase de Grupos</option>
-        </select>
-        <button class="btn red" onclick="openNewMatch()">➕ Nova Partida</button>
-      </div>
-    </div>`;
-
-  list.forEach(m => {
-    const sc = getSeriesScore(m);
-    const active = m.id === selMatch ? 'sel' : '';
-    const stBadge = m.stage==='Playoffs' ? `<span class="badge b-po">Playoffs • ${m.format}</span>` : `<span class="badge">${m.stage} • ${m.format}</span>`;
-    const statusBadge = m.status==='Finalizado' ? `<span class="badge b-fn">Finalizado</span>` : `<span class="badge b-ag">Agendado</span>`;
-    h += `<div class="mcard ${active}" onclick="selMatch='${m.id}';selMap='all';render()">
-      <div class="mrow">
-        <div>${stBadge} ${statusBadge}</div>
-        <div style="font-size:15px;font-weight:900">${teamBadge(m.teamA)} &nbsp; ${sc.wA} : ${sc.wB} &nbsp; ${teamBadge(m.teamB)}</div>
-      </div>
-    </div>`;
-  });
-  h += `</div>`;
-
-  const m = S.matches.find(x => x.id === selMatch) || S.matches[0];
-  if(m) {
-    const tA = S.teams[m.teamA], tB = S.teams[m.teamB];
-    const sc = getSeriesScore(m);
-    h += `<div class="card">
-      <div class="hdr">
-        <div>${teamBadge(m.teamA)} <span style="font-size:16px;margin:0 6px">${sc.wA} - ${sc.wB}</span> ${teamBadge(m.teamB)} <span class="badge b-po">${m.stage} (${m.format})</span></div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="btn blu" onclick="simMatch('${m.id}','rnd')">🎲 Simular</button>
-          <button class="btn grn" onclick="simMatch('${m.id}','A')">Vitória ${tA.tag}</button>
-          <button class="btn" onclick="simMatch('${m.id}','B')">Vitória ${tB.tag}</button>
-          <button class="btn" onclick="addMap('${m.id}')">➕ Mapa</button>
-        </div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
-        <span style="color:#8b9bb4">Status:</span>
-        <select onchange="mStatus('${m.id}',this.value)">
-          <option value="Agendado" ${m.status==='Agendado'?'selected':''}>Agendado (Não Iniciado)</option>
-          <option value="Finalizado" ${m.status==='Finalizado'?'selected':''}>Finalizado</option>
-        </select>
-        <span style="color:#8b9bb4">Formato:</span>
-        <select onchange="mFormat('${m.id}',this.value)">
-          <option value="MD1" ${m.format==='MD1'?'selected':''}>MD1</option>
-          <option value="MD3" ${m.format==='MD3'?'selected':''}>MD3</option>
-          <option value="MD5" ${m.format==='MD5'?'selected':''}>MD5</option>
-        </select>
-      </div>
-      <div class="mtabs">
-        <div class="mtab ${selMap==='all'?'act':''}" onclick="selMap='all';render()">📊 All Maps (Geral da Série)</div>`;
-    m.maps.forEach((mp, idx) => {
-      h += `<div class="mtab ${selMap===idx?'act':''}" onclick="selMap=${idx};render()">Mapa ${idx+1}: ${mp.name} (${mp.sA}-${mp.sB})</div>`;
-    });
-    h += `</div>`;
-
-    if(selMap === 'all') {
-      const all = calcAllMaps(m);
-      h += `<p style="font-size:11px;color:#8b9bb4;margin-bottom:4px">Soma automática de todos os mapas desta série (edite nos mapas individuais para atualizar aqui):</p>`;
-      h += renderScoreTable(tA, all.a, false, null, 'a');
-      h += renderScoreTable(tB, all.b, false, null, 'b');
-    } else {
-      const mp = m.maps[selMap];
-      h += `<div style="display:flex;justify-content:space-between;align-items:center;background:#16202a;padding:8px;border-radius:5px;margin-bottom:6px;flex-wrap:wrap;gap:6px">
-        <div>Mapa: <input class="nm" value="${mp.name}" oninput="updMapName('${m.id}',${selMap},this.value)"></div>
-        <div style="font-weight:900">
-          ${tA.tag} <input class="sc" type="number" value="${mp.sA}" oninput="updScore('${m.id}',${selMap},'sA',this.value)">
-          &nbsp;:&nbsp;
-          <input class="sc" type="number" value="${mp.sB}" oninput="updScore('${m.id}',${selMap},'sB',this.value)"> ${tB.tag}
-        </div>
-        ${m.maps.length>1 ? `<button class="btn red" onclick="delMap('${m.id}',${selMap})">🗑️</button>` : ''}
-      </div>`;
-      h += renderScoreTable(tA, mp.a, true, m.id, 'a');
-      h += renderScoreTable(tB, mp.b, true, m.id, 'b');
-    }
-    h += `</div>`;
-  }
-  return h;
-}
-
-function renderScoreTable(team, rows, editable, mid, side) {
-  let h = `<div style="margin-top:8px;font-weight:800;color:${team.color}">${team.name}</div>
-  <div class="tbl-wrap"><table>
-    <tr><th>Jogador</th><th>R2.0</th><th>ACS</th><th>K</th><th>D</th><th>A</th><th>+/-</th><th>KAST%</th><th>ADR</th><th>HS%</th><th>FK</th><th>FD</th></tr>`;
-  team.players.forEach((p, pi) => {
-    const st = rows[pi] || [0,0,0,0,0,0,0,0,0,0];
-    const diff = (+st[2]) - (+st[3]);
-    const dCls = diff > 0 ? 'pos' : (diff < 0 ? 'neg' : '');
-    const dTxt = diff > 0 ? '+'+diff : diff;
-    const role = team.roles ? `<div style="font-size:10px;color:#8b9bb4">${team.roles[pi]||''}</div>` : '';
-    if(!editable) {
-      h += `<tr><td><b>${p}</b>${role}</td><td><b>${st[0]}</b></td><td>${st[1]}</td><td><b>${st[2]}</b></td><td>${st[3]}</td><td>${st[4]}</td><td class="${dCls}">${dTxt}</td><td>${st[5]}%</td><td>${st[6]}</td><td>${st[7]}%</td><td>${st[8]}</td><td>${st[9]}</td></tr>`;
-    } else {
-      const inp = (ci, step='1') => `<input class="st" type="number" step="${step}" value="${st[ci]}" oninput="updStat('${mid}',${selMap},'${side}',${pi},${ci},this.value)">`;
-      h += `<tr><td><b>${p}</b>${role}</td><td>${inp(0,'0.01')}</td><td>${inp(1)}</td><td>${inp(2)}</td><td>${inp(3)}</td><td>${inp(4)}</td><td class="${dCls}">${dTxt}</td><td>${inp(5)}</td><td>${inp(6)}</td><td>${inp(7)}</td><td>${inp(8)}</td><td>${inp(9)}</td></tr>`;
-    }
-  });
-  h += `</table></div>`;
-  return h;
-}
-
-const esc = s => String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-const achar 
-
-  </body>
-</html>
+  
