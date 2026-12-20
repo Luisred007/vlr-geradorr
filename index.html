@@ -86,17 +86,6 @@ function setTab(t) {
   document.getElementById('t_'+t).classList.add('act');
   render();
 }
-
-function getSeriesScore(m)
-function resultBadge(m){
-  if(!m || m.status!=='Finalizado') return '';
-  if(m.teamA!=='LOUD' && m.teamB!=='LOUD') return '';
-  const sc = getSeriesScore(m);
-  const gan = m.teamA==='LOUD' ? sc.wA : sc.wB;
-  const per = m.teamA==='LOUD' ? sc.wB : sc.wA;
-  if(gan>per) return '<div style="margin-top:5px"><span class="badge b-vit">Vitória</span></div>';
-  if(gan<per) return '<div style="margin-top:5px"><span class="badge b-der">Derrota</span></div>';
-  return '';}
 {
   let wA = 0, wB = 0;
   m.maps.forEach(mp => {
